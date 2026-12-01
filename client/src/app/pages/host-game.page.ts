@@ -54,6 +54,9 @@ import { ANSWER_COLORS, Shape } from '../ui/shape';
     .podium { display: flex; align-items: flex-end; gap: 14px; }
     .step { width: min(200px, 16vw); display: flex; flex-direction: column; align-items: center; gap: 8px; font-size: 22px; font-weight: 700; }
     .step .block { width: 100%; border-radius: 14px 14px 0 0; display: grid; place-items: center; font-size: 48px; font-weight: 800; color: var(--gold-ink); }
+    .seq { display: flex; flex-wrap: wrap; justify-content: center; gap: 12px; max-width: 90vw; }
+    .seq-item { display: flex; align-items: center; gap: 10px; border-radius: 14px; padding: 12px 18px; font-size: clamp(18px, 3.2vh, 30px); font-weight: 700; box-shadow: 0 6px 0 rgba(0,0,0,.25); }
+    .seq-item .n { width: 34px; height: 34px; border-radius: 50%; background: #fff; color: var(--ink); display: grid; place-items: center; font-weight: 800; }
     .actions { display: flex; flex-wrap: wrap; gap: 12px; justify-content: center; }
     .center-msg { margin: auto; text-align: center; display: flex; flex-direction: column; gap: 16px; align-items: center; }
   `,
@@ -110,7 +113,7 @@ import { ANSWER_COLORS, Shape } from '../ui/shape';
           <div class="card qcard">
             <div class="qmeta">
               <span>שאלה {{ qNum() }} מתוך {{ s.questionCount }}{{ s.question?.tag ? ' · ' + s.question?.tag : '' }}</span>
-              <span>{{ s.question?.points === 2 ? 'ניקוד כפול' : s.question?.points === 0 ? 'בלי ניקוד' : '' }}</span>
+              <span>{{ s.question?.type === 'order' ? 'סדרו לפי הסדר · ' : '' }}{{ s.question?.points === 2 ? 'ניקוד כפול' : s.question?.points === 0 ? 'בלי ניקוד' : '' }}</span>
             </div>
             <h2 class="qtext">{{ s.question?.text }}</h2>
             @if (s.phase === 'question' && s.question?.timeLimit) { <div class="bar"><i [style.width.%]="barPct()"></i></div> }
@@ -123,6 +126,19 @@ import { ANSWER_COLORS, Shape } from '../ui/shape';
                 <div class="answered"><b>{{ s.answeredCount }}</b>מתוך {{ onlineCount() }} ענו</div>
                 <button class="btn btn-white" (click)="cmd('host:skip')">דלג</button>
               </div>
+            </div>
+          } @else if (s.results && s.question?.type === 'order') {
+            <div class="chart" style="align-items: center; flex-direction: column; gap: 2.5vh">
+              <div style="display: flex; gap: 14px">
+                <div class="answered" style="background: var(--green)"><b>{{ s.results.counts[0] }}</b>סידרו נכון</div>
+                <div class="answered" style="background: var(--red)"><b>{{ s.results.counts[1] }}</b>טעו בסדר</div>
+              </div>
+              <div class="seq">
+                @for (i of s.results.correctOrder; track i) {
+                  <div class="seq-item" [style.background]="colors[i]"><span class="n">{{ $index + 1 }}</span><app-shape [index]="i" [size]="22" />{{ s.question?.answers?.[i] }}</div>
+                }
+              </div>
+              <button class="btn btn-white corner" (click)="cmd('host:next')">המשך</button>
             </div>
           } @else if (s.results; as r) {
             <div class="chart">
@@ -142,6 +158,7 @@ import { ANSWER_COLORS, Shape } from '../ui/shape';
             </div>
           }
 
+          @if (s.phase === 'question' || s.question?.type !== 'order') {
           <div class="tiles">
             @for (a of s.question?.answers; track $index) {
               <div class="tile" [style.background]="colors[$index]" [style.opacity]="s.results && $index !== s.results.correct ? .35 : 1">
@@ -153,6 +170,7 @@ import { ANSWER_COLORS, Shape } from '../ui/shape';
               </div>
             }
           </div>
+          }
         }
 
         @if (s.phase === 'leaderboard') {

@@ -9,7 +9,13 @@
     "start": "npm start --prefix server",
     "dev:server": "npm run dev --prefix server",
     "dev:client": "npm start --prefix client",
-    "test": "npm test --prefix server"
+    "test": "npm test --prefix server",
+    "test:e2e": "playwright test"
   },
-  "engines": { "node": ">=20" }
+  "engines": {
+    "node": ">=20"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.65.1"
+  }
 }

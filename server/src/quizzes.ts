@@ -5,9 +5,10 @@ import { MAX_STAGE, type Quiz, type QuizSummary } from '../../shared/protocol';
 
 const questionSchema = z
   .object({
+    type: z.enum(['choice', 'order']).optional(),
     text: z.string().min(1).max(200),
     answers: z.array(z.string().min(1).max(80)).min(2).max(4),
-    correct: z.number().int().min(0),
+    correct: z.number().int().min(0).optional(),
     timeLimit: z.number().int().min(5).max(240).optional(),
     points: z.union([z.literal(0), z.literal(1), z.literal(2)]).optional(),
     tag: z.string().max(40).optional(),
@@ -19,7 +20,9 @@ const questionSchema = z
       })
       .optional(),
   })
-  .refine((q) => q.correct < q.answers.length, { message: 'correct must point to an existing answer' });
+  .refine((q) => (q.type === 'order' ? q.correct === undefined : q.correct !== undefined && q.correct < q.answers.length), {
+    message: 'choice questions need `correct` pointing to an existing answer; order questions must not have `correct`',
+  });
 
 const quizSchema = z.object({
   id: z.string().regex(/^[a-z0-9-]{1,40}$/),

@@ -3,7 +3,8 @@ import { ChangeDetectionStrategy, Component, computed, input } from '@angular/co
 /**
  * The background that grows with the days of creation.
  * stage 0 = darkness over the water, 1 light, 2 sky & sea, 3 land & plants,
- * 4 sun, moon & stars, 5 fish & birds, 6 animals & people, 7 Shabbat glow.
+ * 4 sun, moon & stars, 5 fish & birds, 6 animals & people, 7 Shabbat glow,
+ * 8 Gan Eden (chapter 2): a river parting into four heads, the Tree of Life and the Tree of Knowledge.
  */
 @Component({
   selector: 'app-scene',
@@ -76,6 +77,30 @@ import { ChangeDetectionStrategy, Component, computed, input } from '@angular/co
     </svg>
 
     <div class="layer shabbat" [style.opacity]="on(7)"></div>
+
+    <svg viewBox="0 0 1280 720" preserveAspectRatio="xMidYMid slice" [style.opacity]="on(8)">
+      <!-- the river goes out of Eden and parts into four heads -->
+      <g fill="none" stroke="#5fb4e0" stroke-linecap="round">
+        <path d="M905 548 C900 590 930 610 920 640" stroke-width="16"/>
+        <path d="M920 640 C880 670 800 690 760 720" stroke-width="9"/>
+        <path d="M920 640 C900 680 880 700 870 720" stroke-width="9"/>
+        <path d="M920 640 C950 680 980 700 990 720" stroke-width="9"/>
+        <path d="M920 640 C990 665 1080 690 1120 720" stroke-width="9"/>
+      </g>
+      <circle cx="905" cy="548" r="14" fill="#8fd3f4"/>
+      <!-- Tree of Life: golden fruit and a soft glow -->
+      <circle cx="680" cy="560" r="78" fill="rgba(255,220,120,.25)"/>
+      <rect x="672" y="575" width="16" height="50" rx="4" fill="#6b4423"/>
+      <circle cx="680" cy="555" r="48" fill="#2f7d32"/>
+      <g fill="#ffd56a"><circle cx="660" cy="540" r="6"/><circle cx="700" cy="530" r="6"/><circle cx="684" cy="570" r="6"/><circle cx="650" cy="568" r="5"/><circle cx="712" cy="560" r="5"/></g>
+      <!-- Tree of Knowledge of good and bad: dark red fruit -->
+      <rect x="1226" y="470" width="14" height="44" rx="4" fill="#6b4423"/>
+      <circle cx="1233" cy="452" r="40" fill="#24602a"/>
+      <g fill="#b3262f"><circle cx="1218" cy="440" r="6"/><circle cx="1250" cy="450" r="6"/><circle cx="1228" cy="468" r="6"/></g>
+      <!-- flowers -->
+      <g><circle cx="600" cy="690" r="5" fill="#f06a9b"/><circle cx="830" cy="650" r="5" fill="#ffd56a"/><circle cx="1050" cy="690" r="5" fill="#f06a9b"/>
+        <circle cx="1180" cy="640" r="5" fill="#fff"/><circle cx="760" cy="660" r="4" fill="#fff"/><circle cx="1110" cy="610" r="4" fill="#ffd56a"/></g>
+    </svg>
   `,
 })
 export class Scene {
@@ -98,10 +123,11 @@ export const DAY_LETTERS = ['א׳', 'ב׳', 'ג׳', 'ד׳', 'ה׳', 'ו׳', 'ז�
     .d.done { background: #ffd56a; color: #2a1d00; }
   `,
   template: `@for (d of days; track $index) { <span class="d" [class.done]="$index < stage()">{{ d }}</span> }
+    @if (stage() >= 8) { <span class="d done" style="width: auto; padding: 0 10px; border-radius: 999px">גן עדן</span> }
     <span class="sr-only">{{ label() }}</span>`,
 })
 export class DayChips {
   readonly stage = input(0);
   protected readonly days = DAY_LETTERS;
-  protected readonly label = computed(() => `נבראו ${this.stage()} מתוך 7 ימים`);
+  protected readonly label = computed(() => `נבראו ${Math.min(this.stage(), 7)} מתוך 7 ימים` + (this.stage() >= 8 ? ', וגן עדן' : ''));
 }

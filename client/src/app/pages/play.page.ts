@@ -43,6 +43,13 @@ import { ANSWER_COLORS, Shape, SHAPE_NAMES } from '../ui/shape';
     .dots { display: flex; gap: 8px; } .dots i { width: 12px; height: 12px; border-radius: 50%; background: var(--gold); animation: pulse 1.2s infinite; }
     .dots i:nth-child(2) { animation-delay: .2s } .dots i:nth-child(3) { animation-delay: .4s }
     @keyframes pulse { 50% { opacity: .25 } }
+    .order-list { display: flex; flex-direction: column; gap: 10px; flex: 1; }
+    .order-item { border: none; border-radius: 16px; color: #fff; font-size: 19px; font-weight: 700; min-height: 64px;
+      display: flex; align-items: center; gap: 12px; padding: 10px 14px; text-align: right; box-shadow: 0 5px 0 rgba(0,0,0,.3); }
+    .order-item[aria-pressed="true"] { opacity: .55; }
+    .badge { width: 36px; height: 36px; flex: none; border-radius: 50%; border: 2px dashed rgba(255,255,255,.7); display: grid; place-items: center; font-size: 20px; font-weight: 800; }
+    .badge.on { background: #fff; color: var(--ink); border: none; }
+    .sent { margin: 0; padding: 0 24px 0 0; text-align: right; font-size: 20px; line-height: 1.7; }
     .offline { position: fixed; top: 0; left: 0; right: 0; background: var(--red); text-align: center; padding: 6px; font-size: 14px; z-index: 5; }
   `,
   template: `
@@ -91,7 +98,39 @@ import { ANSWER_COLORS, Shape, SHAPE_NAMES } from '../ui/shape';
             </div>
           }
           @case ('question') {
-            @if (s.myAnswer === null || s.myAnswer === undefined) {
+            @if (s.question?.type === 'order') {
+              @if (!s.myOrder) {
+                <div style="display: flex; justify-content: space-between; font-size: 15px">
+                  <span>שאלה {{ s.questionIndex + 1 }} מתוך {{ s.questionCount }}</span>
+                  @if (timeLeft() !== null) { <span aria-live="off">{{ timeLeft() }} שנ׳</span> }
+                </div>
+                <div class="q">{{ s.question?.text }}</div>
+                <div class="sub" style="text-align: center">הקישו על הפריטים לפי הסדר — מה ראשון?</div>
+                <div class="order-list">
+                  @for (item of s.question?.answers; track $index) {
+                    <button class="order-item" [style.background]="colors[$index]" (click)="togglePick($index)"
+                            [attr.aria-pressed]="picked().includes($index)" [disabled]="sending()">
+                      <span class="badge" [class.on]="picked().includes($index)">{{ picked().includes($index) ? picked().indexOf($index) + 1 : '' }}</span>
+                      <app-shape [index]="$index" [size]="26" />
+                      <span style="flex: 1">{{ item }}</span>
+                    </button>
+                  }
+                </div>
+                <div style="display: flex; gap: 10px">
+                  <button class="btn btn-ghost" style="flex: 1" (click)="picked.set([])" [disabled]="!picked().length">ניקוי</button>
+                  <button class="btn btn-gold" style="flex: 2" (click)="sendOrder()" [disabled]="picked().length !== (s.question?.answerCount ?? 0) || sending()">שליחה</button>
+                </div>
+                @if (error()) { <div class="error" role="alert">{{ error() }}</div> }
+              } @else {
+                <div class="center">
+                  <div class="big">הסדר נשלח</div>
+                  <ol class="sent">
+                    @for (i of s.myOrder; track i) { <li>{{ s.question?.answers?.[i] }}</li> }
+                  </ol>
+                  <div class="sub">מחכים לשאר השחקנים…</div>
+                </div>
+              }
+            } @else if (s.myAnswer === null || s.myAnswer === undefined) {
               <div style="display: flex; justify-content: space-between; font-size: 15px">
                 <span>שאלה {{ s.questionIndex + 1 }} מתוך {{ s.questionCount }}</span>
                 @if (timeLeft() !== null) { <span aria-live="off">{{ timeLeft() }} שנ׳</span> }
@@ -178,6 +217,8 @@ export class PlayPage {
   protected readonly avatars = AVATARS;
   protected readonly labels = AVATAR_LABELS;
   protected readonly changing = signal(false);
+  /** order questions: answer indexes tapped so far, first to last */
+  protected readonly picked = signal<number[]>([]);
   protected readonly sending = signal(false);
   protected readonly error = signal('');
 
@@ -192,7 +233,7 @@ export class PlayPage {
     const s = this.s();
     if (!s) return 'var(--night-2)';
     if (s.phase === 'intro') return 'var(--blue)';
-    if (s.phase === 'question') return s.myAnswer !== null && s.myAnswer !== undefined ? '#3B2F73' : 'var(--night-2)';
+    if (s.phase === 'question') return (s.myAnswer ?? s.myOrder ?? null) !== null ? '#3B2F73' : 'var(--night-2)';
     if (s.phase === 'results' || s.phase === 'leaderboard' || s.phase === 'reveal') {
       if (!s.lastResult) return 'var(--night-2)';
       return s.lastResult.correct ? 'var(--green)' : '#B02A35';
@@ -207,7 +248,7 @@ export class PlayPage {
     switch (s.phase) {
       case 'lobby': return 'נכנסת למשחק. מחכים שהמנחה יתחיל';
       case 'intro': return `שאלה ${s.questionIndex + 1} מתחילה`;
-      case 'question': return s.myAnswer === null || s.myAnswer === undefined ? 'אפשר לענות' : 'התשובה נשלחה';
+      case 'question': return (s.myAnswer ?? s.myOrder ?? null) === null ? 'אפשר לענות' : 'התשובה נשלחה';
       case 'podium': return s.final ? `המשחק הסתיים. מקום ${s.final.rank}` : 'המשחק הסתיים';
       default: return s.lastResult ? (s.lastResult.correct ? `נכון! ${s.lastResult.points} נקודות` : 'לא נכון') : '';
     }
@@ -220,11 +261,29 @@ export class PlayPage {
       this.s(); // a new state clears any old error
       this.error.set('');
     });
+    let lastQ = -1;
+    effect(() => {
+      const s = this.s();
+      const q = s?.phase === 'question' ? s.questionIndex : -1;
+      if (q !== lastQ) this.picked.set([]); // new question → empty sequence
+      lastQ = q;
+    });
   }
 
   async answer(index: number) {
     this.sending.set(true);
     const res = await this.socket.call('player:answer', { index });
+    this.sending.set(false);
+    if (!res.ok) this.error.set(res.error);
+  }
+
+  togglePick(i: number) {
+    this.picked.update((p) => (p.includes(i) ? p.filter((x) => x !== i) : [...p, i]));
+  }
+
+  async sendOrder() {
+    this.sending.set(true);
+    const res = await this.socket.call('player:answer', { order: this.picked() });
     this.sending.set(false);
     if (!res.ok) this.error.set(res.error);
   }

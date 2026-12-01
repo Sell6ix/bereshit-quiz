@@ -34,8 +34,18 @@ interface Player {
 }
 
 interface Answer {
-  index: number;
+  index?: number;
+  order?: number[];
   ms: number;
+}
+
+/** A question as played: answers possibly shuffled, the right answer re-pointed. */
+interface GameQuestion extends QuizQuestion {
+  type: 'choice' | 'order';
+  /** choice: index of the right answer in the shown order (-1 for order questions) */
+  correct: number;
+  /** order: shown-answer indexes in the right sequence */
+  correctOrder: number[];
 }
 
 /** Who needs a fresh state after a change: everybody, or the host plus one player. */
@@ -51,7 +61,7 @@ export class Game {
   lastActivity = Date.now();
 
   phase: Phase = 'lobby';
-  private readonly questions: QuizQuestion[];
+  private readonly questions: GameQuestion[];
   private readonly players = new Map<string, Player>();
   private qi = -1;
   private stage = 0;
@@ -68,7 +78,7 @@ export class Game {
     readonly settings: GameSettings,
     private readonly notify: (target: NotifyTarget) => void,
   ) {
-    this.questions = quiz.questions.map((q) => (settings.shuffleAnswers ? shuffleQuestion(q) : { ...q }));
+    this.questions = quiz.questions.map((q) => prepareQuestion(q, settings.shuffleAnswers));
   }
 
   /* ------------------------------ players ------------------------------ */
@@ -181,15 +191,29 @@ export class Game {
     }
   }
 
-  answer(playerId: string, index: number): string | null {
+  answer(playerId: string, payload: { index?: unknown; order?: unknown }): string | null {
     if (this.phase !== 'question') return 'הזמן לענות עבר';
     const p = this.players.get(playerId);
     if (!p) return 'שחקן לא נמצא';
     if (this.answers.has(playerId)) return 'כבר ענית';
     const q = this.questions[this.qi];
-    if (!Number.isInteger(index) || index < 0 || index >= q.answers.length) return 'תשובה לא תקינה';
+    const n = q.answers.length;
+    const ms = Date.now() - this.questionStartedAt;
 
-    this.answers.set(playerId, { index, ms: Date.now() - this.questionStartedAt });
+    if (q.type === 'order') {
+      const order = payload.order;
+      const valid =
+        Array.isArray(order) &&
+        order.length === n &&
+        order.every((i) => Number.isInteger(i) && i >= 0 && i < n) &&
+        new Set(order).size === n;
+      if (!valid) return 'צריך לסדר את כל הפריטים';
+      this.answers.set(playerId, { order: order as number[], ms });
+    } else {
+      const index = payload.index;
+      if (typeof index !== 'number' || !Number.isInteger(index) || index < 0 || index >= n) return 'תשובה לא תקינה';
+      this.answers.set(playerId, { index, ms });
+    }
     this.touch();
     this.notify({ playerId });
     this.maybeEndQuestion();
@@ -224,26 +248,37 @@ export class Game {
     const limit = this.timeLimit();
     const multiplier = q.points ?? 1;
 
-    this.counts = q.answers.map(() => 0);
-    for (const a of this.answers.values()) this.counts[a.index]++;
+    const isRight = (a: Answer | undefined) =>
+      a !== undefined &&
+      (q.type === 'order' ? sameOrder(a.order, q.correctOrder) : a.index === q.correct);
+
+    if (q.type === 'order') {
+      const right = [...this.answers.values()].filter(isRight).length;
+      this.counts = [right, this.answers.size - right];
+    } else {
+      this.counts = q.answers.map(() => 0);
+      for (const a of this.answers.values()) this.counts[a.index!]++;
+    }
+    const correctText =
+      q.type === 'order' ? q.correctOrder.map((i) => q.answers[i]).join(' ← ') : q.answers[q.correct];
 
     let correctTotal = 0;
     for (const p of this.players.values()) {
       const a = this.answers.get(p.id);
-      const correct = a !== undefined && a.index === q.correct;
+      const correct = a !== undefined && isRight(a);
       let points = 0;
       if (correct) {
         correctTotal++;
         p.correctCount++;
         p.streak++;
         p.bestStreak = Math.max(p.bestStreak, p.streak);
-        points = scoreFor(a.ms, limit, multiplier, p.streak);
+        points = scoreFor(a!.ms, limit, multiplier, p.streak);
       } else {
         p.streak = 0;
       }
       p.score += points;
       p.lastDelta = points;
-      p.lastResult = { correct, points, correctText: q.answers[q.correct], streak: p.streak };
+      p.lastResult = { correct, points, correctText, streak: p.streak };
     }
     this.stats[this.qi] = { text: q.text, correct: correctTotal, total: this.players.size };
     this.setPhase('results');
@@ -315,14 +350,17 @@ export class Game {
     };
     if (q && this.phase !== 'lobby') {
       s.question = {
-        index: this.qi, text: q.text, answers: q.answers, tag: q.tag,
+        index: this.qi, type: q.type, text: q.text, answers: q.answers, tag: q.tag,
         points: q.points ?? 1, timeLimit: this.timeLimit(),
         remainingMs: this.phase === 'question' ? this.remainingMs() : null,
       };
     }
     if (this.phase === 'intro') s.countdown = Math.ceil((this.remainingMs() ?? 0) / 1000);
     if (this.phase === 'question') s.answeredCount = this.answers.size;
-    if (this.phase === 'results') s.results = { counts: this.counts, correct: q.correct };
+    if (this.phase === 'results') {
+      s.results = { counts: this.counts, correct: q.correct };
+      if (q.type === 'order') s.results.correctOrder = q.correctOrder;
+    }
     if (this.phase === 'leaderboard') {
       s.leaderboard = ranked.slice(0, 5).map((p) => ({ ...toRanked(p), delta: p.lastDelta }));
     }
@@ -355,9 +393,11 @@ export class Game {
     if (q && (this.phase === 'intro' || this.phase === 'question')) {
       const show = this.settings.showQuestionOnDevices;
       s.question = {
+        type: q.type,
         answerCount: q.answers.length,
-        text: show ? q.text : undefined,
-        answers: show && this.phase === 'question' ? q.answers : undefined,
+        text: show || q.type === 'order' ? q.text : undefined,
+        // an order question can't be played with shapes alone, so its items always go to the phones
+        answers: (show || q.type === 'order') && this.phase === 'question' ? q.answers : undefined,
         tag: q.tag,
         points: q.points ?? 1,
         remainingMs: this.phase === 'question' ? this.remainingMs() : null,
@@ -367,6 +407,7 @@ export class Game {
     if (this.phase === 'question') {
       const a = this.answers.get(p.id);
       s.myAnswer = a?.index ?? null;
+      s.myOrder = a?.order ?? null;
       s.answeredInMs = a?.ms ?? null;
     }
     if (this.phase === 'results' || this.phase === 'leaderboard' || this.phase === 'reveal') {
@@ -433,11 +474,36 @@ function friendlyNick(avatar: AvatarKind): string {
   return `${AVATAR_LABELS[avatar]} ${FEMININE.includes(avatar) ? f : m}`;
 }
 
-function shuffleQuestion(q: QuizQuestion): QuizQuestion {
-  const order = q.answers.map((_, i) => i);
-  for (let i = order.length - 1; i > 0; i--) {
+function shuffled(n: number): number[] {
+  const order = [...Array(n).keys()];
+  for (let i = n - 1; i > 0; i--) {
     const j = Math.floor(Math.random() * (i + 1));
     [order[i], order[j]] = [order[j], order[i]];
   }
-  return { ...q, answers: order.map((i) => q.answers[i]), correct: order.indexOf(q.correct) };
+  return order;
+}
+
+/**
+ * Fixes the order answers are shown in for this game.
+ * Order questions are always shuffled (and never left in the right order), or they'd be free points.
+ */
+export function prepareQuestion(q: QuizQuestion, shuffleAnswers: boolean): GameQuestion {
+  const n = q.answers.length;
+  if (q.type === 'order') {
+    let perm = shuffled(n);
+    for (let tries = 0; tries < 10 && perm.every((v, i) => v === i); tries++) perm = shuffled(n);
+    // perm[k] = original position of the k-th shown item; the right sequence is original 0,1,2,…
+    return {
+      ...q, type: 'order', answers: perm.map((i) => q.answers[i]), correct: -1,
+      correctOrder: [...Array(n).keys()].map((orig) => perm.indexOf(orig)),
+    };
+  }
+  const perm = shuffleAnswers ? shuffled(n) : [...Array(n).keys()];
+  return {
+    ...q, type: 'choice', answers: perm.map((i) => q.answers[i]), correct: perm.indexOf(q.correct ?? 0), correctOrder: [],
+  };
+}
+
+function sameOrder(a: number[] | undefined, b: number[]): boolean {
+  return !!a && a.length === b.length && a.every((v, i) => v === b[i]);
 }

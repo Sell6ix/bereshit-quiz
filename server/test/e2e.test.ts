@@ -2,7 +2,9 @@ import { test, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { io, type Socket } from 'socket.io-client';
-import type { HostState, PlayerState } from '../../shared/protocol';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import type { HostState, PlayerState, Quiz } from '../../shared/protocol';
 
 const PORT = 3999;
 const URL = `http://localhost:${PORT}`;
@@ -53,28 +55,51 @@ test('a whole game over sockets', async () => {
   assert.ok((await call(p3, 'player:resume', { pin: created.pin, ...ids[2] })).ok);
   players[2] = p3;
 
-  for (let q = 0; q < 7; q++) {
+  const quiz = JSON.parse(readFileSync(join(__dirname, '../quizzes/bereshit.json'), 'utf8')) as Quiz;
+  const total = quiz.questions.length;
+  for (let q = 0; q < total; q++) {
+    const src = quiz.questions[q];
     const questionP = until<HostState>(host, 'host:state', (s) => s.phase === 'question');
     const playerQ = until<PlayerState>(players[0], 'player:state', (s) => s.phase === 'question');
     if (q === 0) assert.ok((await call(host, 'host:start')).ok);
     const hq = await questionP;
     const pq = await playerQ;
     assert.equal(pq.question!.text, hq.question!.text);
-    const correct = [0, 1, 2, 1, 0, 3, 1][q];
+    const shown = hq.question!.answers;
+    // build the right and a wrong answer from the quiz file, in the order the server shows them
+    let right: object, wrong: object;
+    if (src.type === 'order') {
+      const order = src.answers.map((a) => shown.indexOf(a));
+      right = { order };
+      wrong = { order: [...order].reverse() };
+    } else {
+      const idx = shown.indexOf(src.answers[src.correct!]);
+      right = { index: idx };
+      wrong = { index: (idx + 1) % shown.length };
+    }
     const resultsP = until<HostState>(host, 'host:state', (s) => s.phase === 'results');
-    await call(players[0], 'player:answer', { index: correct });
-    await call(players[1], 'player:answer', { index: (correct + 1) % 4 });
-    await call(players[2], 'player:answer', { index: correct });
+    assert.ok((await call(players[0], 'player:answer', right)).ok);
+    assert.ok((await call(players[1], 'player:answer', wrong)).ok);
+    assert.ok((await call(players[2], 'player:answer', right)).ok);
     const res = await resultsP;
-    assert.equal(res.results!.correct, correct);
-    if (q < 6) {
+    if (src.type === 'order') assert.deepEqual(res.results!.counts, [2, 1]);
+    else assert.equal(shown[res.results!.correct], src.answers[src.correct!]);
+
+    const last = q === total - 1;
+    if (!last) {
       assert.ok((await call(host, 'host:next')).ok); // leaderboard
     }
-    const revealP = until<HostState>(host, 'host:state', (s) => s.phase === 'reveal');
-    assert.ok((await call(host, 'host:next')).ok);
-    const rev = await revealP;
-    assert.equal(rev.stage, q + 1);
-    if (q < 6) await call(host, 'host:next'); // next intro
+    if (src.reveal) {
+      const revealP = until<HostState>(host, 'host:state', (s) => s.phase === 'reveal');
+      assert.ok((await call(host, 'host:next')).ok);
+      const rev = await revealP;
+      assert.equal(rev.stage, src.reveal.stage);
+    }
+    if (!last) {
+      const introP = until<HostState>(host, 'host:state', (s) => s.phase === 'intro');
+      await call(host, 'host:next');
+      await introP;
+    }
   }
   const podiumP = until<HostState>(host, 'host:state', (s) => s.phase === 'podium');
   const finalP = until<PlayerState>(players[1], 'player:state', (s) => s.phase === 'podium');
@@ -85,7 +110,8 @@ test('a whole game over sockets', async () => {
   assert.notEqual(podium.podium![2].nickname, 'נועה');
   assert.equal(final.final!.rank, 3);
   assert.equal(final.final!.correctCount, 0);
-  assert.equal(podium.questionStats!.length, 7);
+  assert.equal(podium.questionStats!.length, quiz.questions.length);
+  assert.equal(podium.stage, 8);
 
   for (const s of [host, ...players]) s.disconnect();
 });

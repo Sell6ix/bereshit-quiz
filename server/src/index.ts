@@ -280,7 +280,7 @@ io.on('connection', (socket: Socket<ClientToServer, ServerToClient>) => {
   socket.on('player:answer', (p, cb) => {
     const g = playerGame();
     if (!g || role.kind !== 'player') return fail(cb, 'אין משחק');
-    const err = g.answer(role.playerId, Number(p?.index));
+    const err = g.answer(role.playerId, { index: p?.index, order: p?.order });
     return err ? fail(cb, err) : done(cb);
   });
 

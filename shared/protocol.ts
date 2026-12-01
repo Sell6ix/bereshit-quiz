@@ -14,8 +14,8 @@ export const AVATAR_LABELS: Record<AvatarKind, string> = {
   tree: 'עץ', flower: 'פרח', lion: 'אריה', sheep: 'כבשה', owl: 'ינשוף', turtle: 'צב',
 };
 
-/** Background stage: 0 = darkness … 7 = Shabbat. */
-export const MAX_STAGE = 7;
+/** Background stage: 0 = darkness … 7 = Shabbat, 8 = Gan Eden (chapter 2). */
+export const MAX_STAGE = 8;
 
 export type Phase =
   | 'lobby'       // players joining
@@ -43,7 +43,7 @@ export const DEFAULT_SETTINGS: GameSettings = {
 /* ---------- quiz file format (server/quizzes/*.json) ---------- */
 
 export interface QuizReveal {
-  /** Background stage shown after this question (1–7). */
+  /** Background stage shown after this question (1–8). */
   stage: number;
   /** Short verse shown big on the reveal screen. */
   verse: string;
@@ -51,12 +51,16 @@ export interface QuizReveal {
   label: string;
 }
 
+export type QuestionType = 'choice' | 'order';
+
 export interface QuizQuestion {
+  /** 'choice' (default): pick one answer. 'order': put the answers in the right order. */
+  type?: QuestionType;
   text: string;
-  /** 2–4 answers. */
+  /** 2–4 answers. For 'order' questions: the items IN THE CORRECT ORDER (players see them shuffled). */
   answers: string[];
-  /** Index of the correct answer in `answers`. */
-  correct: number;
+  /** 'choice' only: index of the correct answer in `answers`. */
+  correct?: number;
   /** Seconds; default 20. */
   timeLimit?: number;
   /** 0 = no points, 1 = normal, 2 = double. Default 1. */
@@ -99,6 +103,7 @@ export interface RankedPlayer {
 
 export interface HostQuestion {
   index: number;
+  type: QuestionType;
   text: string;
   answers: string[];
   tag?: string;
@@ -122,7 +127,11 @@ export interface HostState {
   /** intro countdown seconds left */
   countdown?: number;
   answeredCount?: number;
-  results?: { counts: number[]; correct: number };
+  /**
+   * choice: counts per answer, `correct` = right answer.
+   * order: counts = [right, wrong], correct = -1, correctOrder = answer indexes in the right order.
+   */
+  results?: { counts: number[]; correct: number; correctOrder?: number[] };
   leaderboard?: (RankedPlayer & { delta: number })[];
   reveal?: QuizReveal & { tag?: string };
   podium?: RankedPlayer[];
@@ -140,6 +149,7 @@ export interface PlayerState {
   questionCount: number;
   questionIndex: number;
   question?: {
+    type: QuestionType;
     answerCount: number;
     text?: string;
     answers?: string[];
@@ -149,6 +159,8 @@ export interface PlayerState {
   };
   countdown?: number;
   myAnswer?: number | null;
+  /** order questions: what this player sent */
+  myOrder?: number[] | null;
   answeredInMs?: number | null;
   lastResult?: { correct: boolean; points: number; correctText: string; streak: number };
   final?: { rank: number; score: number; correctCount: number; bestStreak: number; playerCount: number };
@@ -170,7 +182,8 @@ export interface ClientToServer {
   'player:join': (p: { pin: string; nickname: string; avatar: AvatarKind }, cb: Ack<{ playerId: string; token: string }>) => void;
   'player:resume': (p: { pin: string; playerId: string; token: string }, cb: Ack) => void;
   'player:avatar': (p: { avatar: AvatarKind }, cb?: Ack) => void;
-  'player:answer': (p: { index: number }, cb?: Ack) => void;
+  /** `index` for choice questions, `order` (answer indexes, first to last) for order questions. */
+  'player:answer': (p: { index?: number; order?: number[] }, cb?: Ack) => void;
 }
 
 export interface ServerToClient {
