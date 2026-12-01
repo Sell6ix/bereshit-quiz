@@ -1,0 +1,307 @@
+import { ChangeDetectionStrategy, Component, computed, effect, inject, input, signal } from '@angular/core';
+import { Router } from '@angular/router';
+import QRCode from 'qrcode';
+import type { PublicPlayer } from '@shared/protocol';
+import { countdown } from '../core/countdown';
+import { loadSession } from '../core/session';
+import { SocketService } from '../core/socket.service';
+import { Avatar } from '../ui/avatar';
+import { DayChips, Scene } from '../ui/scene';
+import { ANSWER_COLORS, Shape } from '../ui/shape';
+
+/** The big shared screen (projector / smartboard). */
+@Component({
+  selector: 'app-host-game',
+  changeDetection: ChangeDetectionStrategy.OnPush,
+  imports: [Scene, DayChips, Avatar, Shape],
+  host: { '(document:keydown)': 'onKey($event)' },
+  styles: `
+    :host { position: fixed; inset: 0; display: block; color: #fff; overflow: hidden; }
+    .ui { position: relative; height: 100%; display: flex; flex-direction: column; gap: 2vh; padding: 3vh 3vw; }
+    .top { display: flex; align-items: center; justify-content: space-between; gap: 16px; }
+    .top-end { display: flex; gap: 10px; align-items: center; }
+    .icon { background: rgba(6,7,15,.6); color: #fff; border: none; border-radius: 999px; padding: 10px 16px; font-size: 15px; }
+    .grow { flex: 1; min-height: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2.4vh; text-align: center; }
+    .lobby-card { padding: 3vh 4vw; display: flex; gap: 3vw; align-items: center; text-align: right; }
+    .lobby-card img { width: min(22vh, 200px); height: auto; border-radius: 10px; }
+    .pin { font-size: clamp(40px, 9vh, 88px); font-weight: 800; letter-spacing: 6px; line-height: 1; }
+    .players { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; max-width: 80vw; max-height: 30vh; overflow: auto; }
+    .player { background: rgba(255,255,255,.14); border: 1px solid rgba(255,255,255,.25); border-radius: 999px; padding: 4px 16px 4px 4px;
+      color: #fff; font-size: 18px; font-weight: 500; display: flex; align-items: center; gap: 10px; }
+    .player:hover { background: rgba(194,48,59,.7); }
+    .player.off { opacity: .45; }
+    .qcard { padding: 2.2vh 2.5vw; display: flex; flex-direction: column; gap: 6px; }
+    .qmeta { display: flex; justify-content: space-between; font-size: 16px; font-weight: 500; color: var(--ink-2); }
+    .qtext { margin: 0; font-size: clamp(26px, 5.4vh, 52px); font-weight: 800; line-height: 1.2; }
+    .bar { height: 8px; border-radius: 4px; background: #e6e3da; overflow: hidden; } .bar i { display: block; height: 100%; background: var(--ink); transition: width .25s linear; }
+    .mid { flex: 1; min-height: 0; display: flex; align-items: center; justify-content: space-between; gap: 24px; }
+    .timer { width: 15vh; height: 15vh; border-radius: 50%; background: rgba(6,7,15,.75); border: 4px solid var(--gold); display: grid; place-items: center; font-size: 6vh; font-weight: 800; }
+    .answered { background: rgba(6,7,15,.7); border-radius: 14px; padding: 12px 20px; text-align: center; } .answered b { display: block; font-size: 5vh; }
+    .tiles { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+    .tile { min-height: 12vh; border-radius: 14px; display: flex; align-items: center; gap: 18px; padding: 0 24px; font-size: clamp(18px, 3.6vh, 34px); font-weight: 700;
+      box-shadow: 0 6px 0 rgba(0,0,0,.25); transition: opacity .3s; text-align: right; }
+    .chart { flex: 1; min-height: 0; display: flex; align-items: flex-end; justify-content: center; gap: 3vw; position: relative; }
+    .col { width: 9vw; max-width: 140px; display: flex; flex-direction: column; align-items: center; gap: 6px; transition: opacity .3s; }
+    .col .fill { width: 100%; border-radius: 8px 8px 0 0; transition: height .8s; }
+    .col .base { width: 100%; height: 5vh; border-radius: 0 0 8px 8px; display: flex; align-items: center; justify-content: center; gap: 8px; }
+    .corner { position: absolute; left: 0; bottom: 0; }
+    .rows { width: min(860px, 80vw); display: flex; flex-direction: column; gap: 10px; }
+    .lrow { height: 8vh; border-radius: 12px; display: flex; align-items: center; gap: 18px; padding: 0 24px; font-size: clamp(18px, 3.4vh, 28px); font-weight: 700; }
+    .verse { font-size: clamp(40px, 10vh, 96px); line-height: 1.15; max-width: 90vw; text-shadow: 0 4px 24px rgba(0,0,0,.7); }
+    .shadow { text-shadow: 0 2px 10px rgba(0,0,0,.7); }
+    .podium { display: flex; align-items: flex-end; gap: 14px; }
+    .step { width: min(200px, 16vw); display: flex; flex-direction: column; align-items: center; gap: 8px; font-size: 22px; font-weight: 700; }
+    .step .block { width: 100%; border-radius: 14px 14px 0 0; display: grid; place-items: center; font-size: 48px; font-weight: 800; color: var(--gold-ink); }
+    .actions { display: flex; flex-wrap: wrap; gap: 12px; justify-content: center; }
+    .center-msg { margin: auto; text-align: center; display: flex; flex-direction: column; gap: 16px; align-items: center; }
+  `,
+  template: `
+    <app-scene [stage]="state()?.stage ?? 0" />
+    <div class="ui">
+      @if (state(); as s) {
+        <div class="top">
+          <div class="serif shadow" style="font-size: 30px">בְּרֵאשִׁית</div>
+          <app-day-chips [stage]="s.stage" />
+          <div class="top-end">
+            @if (s.phase !== 'lobby') { <div class="pill">קוד: <b style="letter-spacing: 2px">{{ s.pin }}</b></div> }
+            <button class="icon" (click)="fullscreen()" aria-label="מסך מלא">מסך מלא</button>
+            <button class="icon" (click)="end()">סיום</button>
+          </div>
+        </div>
+
+        @switch (s.phase) {
+          @case ('lobby') {
+            <div class="grow">
+              <div class="card lobby-card">
+                @if (qr()) { <img [src]="qr()" alt="קוד QR להצטרפות"> }
+                <div>
+                  <div class="serif" style="font-size: 40px">{{ s.quizTitle }}</div>
+                  <div style="font-size: 18px; color: var(--ink-2)">היכנסו ל־<b dir="ltr">{{ joinHost }}</b> עם הקוד</div>
+                  <div class="pin">{{ s.pin }}</div>
+                </div>
+              </div>
+              <div class="players">
+                @for (p of s.players; track p.id) {
+                  <button class="player" [class.off]="!p.connected" (click)="kick(p)" [attr.aria-label]="'הוצאת ' + p.nickname">
+                    <app-avatar [kind]="p.avatar" [size]="34" /><span>{{ p.nickname }}</span>
+                  </button>
+                } @empty { <div class="pill">מחכים לשחקנים…</div> }
+              </div>
+              <div class="actions" style="align-items: center">
+                <div class="pill">{{ s.players.length }} שחקנים מחוברים</div>
+                <button class="btn btn-gold" (click)="cmd('host:start')" [disabled]="!s.players.length">התחל משחק</button>
+              </div>
+            </div>
+          }
+          @case ('intro') {
+            <div class="grow">
+              <div class="pill" style="color: var(--gold); font-weight: 700; font-size: 20px">שאלה {{ qNum() }} מתוך {{ s.questionCount }}{{ s.question?.tag ? ' · ' + s.question?.tag : '' }}</div>
+              <div class="shadow" style="font-size: clamp(30px, 7vh, 64px); font-weight: 800; max-width: 85vw">{{ s.question?.text }}</div>
+              @if (s.question?.points === 2) { <div class="pill" style="background: var(--gold); color: var(--gold-ink); font-weight: 800; font-size: 20px">ניקוד כפול!</div> }
+              <div class="timer" style="background: var(--gold); color: var(--gold-ink); border: none">{{ introLeft() }}</div>
+            </div>
+          }
+        }
+
+        @if (s.phase === 'question' || s.phase === 'results') {
+          <div class="card qcard">
+            <div class="qmeta">
+              <span>שאלה {{ qNum() }} מתוך {{ s.questionCount }}{{ s.question?.tag ? ' · ' + s.question?.tag : '' }}</span>
+              <span>{{ s.question?.points === 2 ? 'ניקוד כפול' : s.question?.points === 0 ? 'בלי ניקוד' : '' }}</span>
+            </div>
+            <h2 class="qtext">{{ s.question?.text }}</h2>
+            @if (s.phase === 'question' && s.question?.timeLimit) { <div class="bar"><i [style.width.%]="barPct()"></i></div> }
+          </div>
+
+          @if (s.phase === 'question') {
+            <div class="mid">
+              <div class="timer">{{ timeLeft() ?? '∞' }}</div>
+              <div style="display: flex; gap: 14px; align-items: center">
+                <div class="answered"><b>{{ s.answeredCount }}</b>תשובות</div>
+                <button class="btn btn-white" (click)="cmd('host:skip')">דלג</button>
+              </div>
+            </div>
+          } @else if (s.results; as r) {
+            <div class="chart">
+              @for (a of s.question?.answers; track $index) {
+                <div class="col" [style.opacity]="$index === r.correct ? 1 : .45">
+                  <div class="shadow" style="font-size: 24px; font-weight: 800">{{ r.counts[$index] }}</div>
+                  <div class="fill" [style.background]="colors[$index]" [style.height.vh]="2 + (r.counts[$index] / maxCount()) * 20"></div>
+                  <div class="base" [style.background]="colors[$index]">
+                    <app-shape [index]="$index" [size]="20" />
+                    @if ($index === r.correct) {
+                      <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" role="img" aria-label="נכון"><path d="M5 12l5 5L20 7"/></svg>
+                    }
+                  </div>
+                </div>
+              }
+              <button class="btn btn-white corner" (click)="cmd('host:next')">המשך</button>
+            </div>
+          }
+
+          <div class="tiles">
+            @for (a of s.question?.answers; track $index) {
+              <div class="tile" [style.background]="colors[$index]" [style.opacity]="s.results && $index !== s.results.correct ? .35 : 1">
+                <app-shape [index]="$index" [size]="40" />
+                <span style="flex: 1">{{ a }}</span>
+                @if (s.results && $index === s.results.correct) {
+                  <svg width="36" height="36" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" role="img" aria-label="תשובה נכונה"><path d="M5 12l5 5L20 7"/></svg>
+                }
+              </div>
+            }
+          </div>
+        }
+
+        @if (s.phase === 'leaderboard') {
+          <div class="grow">
+            <div class="card" style="padding: 10px 32px; font-size: 30px; font-weight: 800">טבלת מובילים</div>
+            <div class="rows">
+              @for (l of s.leaderboard; track l.nickname) {
+                <div class="lrow" [style.background]="$first ? 'var(--gold)' : 'rgba(255,255,255,.93)'" [style.color]="$first ? 'var(--gold-ink)' : 'var(--ink)'">
+                  <span style="width: 28px; font-weight: 800">{{ l.rank }}</span>
+                  <app-avatar [kind]="l.avatar" [size]="44" />
+                  <span style="flex: 1">{{ l.nickname }}</span>
+                  @if (l.delta) { <span style="font-size: .7em; opacity: .7">+{{ l.delta.toLocaleString() }}</span> }
+                  <span style="font-weight: 800">{{ l.score.toLocaleString() }}</span>
+                </div>
+              }
+            </div>
+            <button class="btn btn-gold" (click)="cmd('host:next')">המשך</button>
+          </div>
+        }
+
+        @if (s.phase === 'reveal' && s.reveal) {
+          <div class="grow">
+            <div class="pill" style="color: var(--gold); font-weight: 700; font-size: 20px">{{ s.reveal.tag }}</div>
+            <div class="serif verse">{{ s.reveal.verse }}</div>
+            <div class="shadow" style="font-size: 22px">נוסף לעולם: {{ s.reveal.label }}</div>
+            <button class="btn btn-white" style="margin-top: 2vh" (click)="cmd('host:next')">{{ isLast() ? 'לתוצאות הסופיות' : 'לשאלה הבאה' }}</button>
+          </div>
+        }
+
+        @if (s.phase === 'podium') {
+          <div class="grow">
+            <div class="serif shadow" style="font-size: clamp(28px, 5.5vh, 48px)">וַיַּרְא אֱלֹהִים אֶת כָּל אֲשֶׁר עָשָׂה וְהִנֵּה טוֹב מְאֹד</div>
+            <div class="podium">
+              @for (p of podiumOrder(); track p.rank) {
+                <div class="step">
+                  <app-avatar [kind]="p.avatar" [size]="p.rank === 1 ? 84 : 64" />
+                  <span class="shadow">{{ p.nickname }}</span>
+                  <div class="block" [style.height.vh]="p.rank === 1 ? 20 : p.rank === 2 ? 14 : 10"
+                       [style.background]="p.rank === 1 ? 'var(--gold)' : p.rank === 2 ? '#c9cfe6' : '#e0a56b'">{{ p.rank }}</div>
+                </div>
+              }
+            </div>
+            <div class="actions">
+              <button class="btn btn-white" (click)="downloadCsv()">הורדת תוצאות (CSV)</button>
+              <button class="btn btn-gold" (click)="newGame()">משחק חדש</button>
+            </div>
+          </div>
+        }
+      } @else {
+        <div class="center-msg">
+          @if (socket.gone()) {
+            <div class="serif" style="font-size: 36px">המשחק הסתיים</div>
+            <button class="btn btn-gold" (click)="newGame()">משחק חדש</button>
+          } @else {
+            <div class="pill">{{ socket.connected() ? 'טוענים את המשחק…' : 'מתחברים לשרת…' }}</div>
+          }
+        </div>
+      }
+    </div>
+  `,
+})
+export class HostGamePage {
+  readonly pin = input.required<string>();
+  protected readonly socket = inject(SocketService);
+  private readonly router = inject(Router);
+  protected readonly state = this.socket.hostState;
+  protected readonly colors = ANSWER_COLORS;
+  protected readonly joinHost = location.host;
+  protected readonly qr = signal('');
+
+  protected readonly qNum = computed(() => (this.state()?.question?.index ?? 0) + 1);
+  protected readonly isLast = computed(() => this.qNum() === this.state()?.questionCount);
+  protected readonly timeLeft = countdown(computed(() => this.state()?.question?.remainingMs), this.socket.receivedAt);
+  protected readonly introLeft = countdown(
+    computed(() => (this.state()?.phase === 'intro' ? (this.state()?.countdown ?? 0) * 1000 : null)),
+    this.socket.receivedAt,
+  );
+  protected readonly barPct = computed(() => {
+    const limit = this.state()?.question?.timeLimit;
+    const left = this.timeLeft();
+    return limit && left !== null ? Math.round((left / limit) * 100) : 100;
+  });
+  protected readonly maxCount = computed(() => Math.max(1, ...(this.state()?.results?.counts ?? [1])));
+  /** 2nd, 1st, 3rd — classic podium order. */
+  protected readonly podiumOrder = computed(() => {
+    const p = this.state()?.podium ?? [];
+    return [p[1], p[0], p[2]].filter(Boolean);
+  });
+
+  constructor() {
+    const s = loadSession();
+    if (!s || s.kind !== 'host') void this.router.navigate(['/host']);
+    effect(() => {
+      const pin = this.state()?.pin;
+      if (!pin) return;
+      QRCode.toDataURL(`${location.origin}/?pin=${pin}`, { margin: 1, width: 400 })
+        .then((url) => this.qr.set(url))
+        .catch(() => this.qr.set(''));
+    });
+  }
+
+  async cmd(event: 'host:start' | 'host:next' | 'host:skip') {
+    await this.socket.call(event);
+  }
+
+  async kick(p: PublicPlayer) {
+    if (confirm(`להוציא את ${p.nickname} מהמשחק?`)) await this.socket.call('host:kick', { playerId: p.id });
+  }
+
+  async end() {
+    if (this.state()?.phase !== 'podium' && !confirm('לסיים את המשחק לכולם?')) return;
+    await this.socket.call('host:end');
+    this.newGame();
+  }
+
+  newGame() {
+    this.socket.leave();
+    void this.router.navigate(['/host']);
+  }
+
+  fullscreen() {
+    if (document.fullscreenElement) void document.exitFullscreen();
+    else void document.documentElement.requestFullscreen?.();
+  }
+
+  /** Space / Enter / → moves the game on, like a clicker. */
+  onKey(e: KeyboardEvent) {
+    const t = e.target as HTMLElement;
+    if (t.closest('button, input, select, textarea, a')) return;
+    if (e.key !== ' ' && e.key !== 'Enter' && e.key !== 'ArrowLeft') return;
+    const phase = this.state()?.phase;
+    if (!phase || phase === 'podium') return;
+    e.preventDefault();
+    void this.cmd(phase === 'lobby' ? 'host:start' : 'host:next');
+  }
+
+  downloadCsv() {
+    const s = this.state();
+    if (!s?.report) return;
+    const esc = (v: string | number) => `"${String(v).replace(/"/g, '""')}"`;
+    const lines = [
+      ['מקום', 'כינוי', 'נקודות', 'תשובות נכונות', 'רצף שיא'].map(esc).join(','),
+      ...s.report.map((r, i) => [i + 1, r.nickname, r.score, r.correctCount, r.bestStreak].map(esc).join(',')),
+      '',
+      ['שאלה', 'אחוז נכונות'].map(esc).join(','),
+      ...(s.questionStats ?? []).map((q) => [q.text, q.correctPct + '%'].map(esc).join(',')),
+    ];
+    const blob = new Blob(['﻿' + lines.join('\r\n')], { type: 'text/csv;charset=utf-8' });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = `bereshit-${s.pin}.csv`;
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+  }
+}

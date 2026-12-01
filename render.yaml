@@ -1,0 +1,8 @@
+# One-click deploy on Render: New → Blueprint → pick this repo.
+services:
+  - type: web
+    name: bereshit-quiz
+    runtime: docker
+    plan: free
+    healthCheckPath: /healthz
+    autoDeploy: true

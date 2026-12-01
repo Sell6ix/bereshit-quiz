@@ -1,0 +1,51 @@
+:root {
+  --ink: #14161f;
+  --ink-2: #4a4f63;
+  --night: #06070f;
+  --night-2: #0d1020;
+  --paper: #f4f2ec;
+  --line: #e3dfd3;
+  --gold: #ffd56a;
+  --gold-ink: #2a1d00;
+  --muted: #c9cfe6;
+  --red: #c2303b;
+  --blue: #1d5db5;
+  --amber: #8f6000;
+  --green: #2b7a3b;
+  --serif: 'Frank Ruhl Libre', serif;
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; }
+body {
+  font-family: Rubik, system-ui, sans-serif;
+  background: var(--night);
+  color: #fff;
+  -webkit-tap-highlight-color: transparent;
+}
+button, input, select { font: inherit; }
+button { cursor: pointer; }
+button:disabled { cursor: default; opacity: .55; }
+:focus-visible { outline: 3px solid var(--gold); outline-offset: 2px; }
+
+.btn {
+  border: none; border-radius: 14px; font-weight: 800; font-size: 20px;
+  padding: 14px 28px; min-height: 52px; display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+  text-decoration: none;
+}
+.btn-gold { background: var(--gold); color: var(--gold-ink); }
+.btn-white { background: #fff; color: var(--ink); }
+.btn-dark { background: var(--ink); color: #fff; }
+.btn-ghost { background: transparent; color: #fff; border: 2px solid rgba(255,255,255,.3); }
+.pill { border-radius: 999px; padding: 8px 18px; background: rgba(6,7,15,.6); }
+.serif { font-family: var(--serif); font-weight: 900; }
+.card {
+  background: rgba(255,255,255,.96); color: var(--ink); border-radius: 20px;
+  box-shadow: 0 12px 40px rgba(0,0,0,.35);
+}
+.field {
+  height: 56px; border: 2px solid #c9c6bd; border-radius: 12px; padding: 0 14px;
+  font-size: 20px; color: var(--ink); background: #fff; width: 100%;
+}
+.error { color: #ffb4b4; font-weight: 700; }
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important; } }

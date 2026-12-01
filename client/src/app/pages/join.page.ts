@@ -1,0 +1,108 @@
+import { ChangeDetectionStrategy, Component, computed, inject, input, OnInit, signal } from '@angular/core';
+import { FormsModule } from '@angular/forms';
+import { Router, RouterLink } from '@angular/router';
+import { AVATAR_LABELS, AVATARS, type AvatarKind } from '@shared/protocol';
+import { SocketService } from '../core/socket.service';
+import { loadSession } from '../core/session';
+import { Avatar } from '../ui/avatar';
+
+/** Player entry: game PIN + nickname, then pick an avatar, then join. */
+@Component({
+  selector: 'app-join',
+  changeDetection: ChangeDetectionStrategy.OnPush,
+  imports: [FormsModule, Avatar, RouterLink],
+  styles: `
+    :host { display: flex; min-height: 100dvh; background: var(--night-2); justify-content: center; }
+    main { width: 100%; max-width: 440px; padding: 40px 20px; display: flex; flex-direction: column; gap: 22px; align-items: center; }
+    .logo { font-size: 48px; margin-top: 4vh; }
+    form.card { width: 100%; padding: 22px; display: flex; flex-direction: column; gap: 12px; }
+    label { font-size: 15px; font-weight: 500; color: var(--ink-2); }
+    .pin { text-align: center; font-weight: 800; font-size: 28px; letter-spacing: 4px; }
+    .grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; justify-items: center; width: 100%; }
+    .pick { width: 76px; height: 76px; padding: 4px; border-radius: 50%; background: transparent; border: 3px solid transparent; display: grid; place-items: center; }
+    .pick[aria-pressed="true"] { border-color: var(--gold); }
+    .chosen { display: flex; flex-direction: column; align-items: center; gap: 8px; font-size: 22px; font-weight: 800; }
+    .sub { color: var(--muted); font-size: 15px; text-align: center; }
+    .full { width: 100%; }
+    .host-link { color: var(--muted); font-size: 14px; margin-top: auto; }
+  `,
+  template: `
+    <main>
+      <div class="serif logo">בְּרֵאשִׁית</div>
+
+      @if (step() === 'form') {
+        <form class="card" (ngSubmit)="toAvatar()">
+          <label for="pin">קוד משחק</label>
+          <input id="pin" class="field pin" name="pin" inputmode="numeric" autocomplete="off" maxlength="7"
+                 [ngModel]="pinValue()" (ngModelChange)="pinValue.set($event)" required>
+          <label for="nick">כינוי</label>
+          <input id="nick" class="field" name="nick" maxlength="16" autocomplete="nickname" placeholder="איך יקראו לך?"
+                 [ngModel]="nick()" (ngModelChange)="nick.set($event)">
+          @if (error()) { <div class="error" role="alert" style="color: var(--red)">{{ error() }}</div> }
+          <button class="btn btn-dark" type="submit">המשך</button>
+        </form>
+        <div class="sub">את הקוד רואים על המסך הגדול</div>
+      } @else {
+        <h1 class="serif" style="margin: 0; font-size: 30px">בחרו דמות</h1>
+        <div class="sub">כל דמות היא משהו שנברא בששת הימים</div>
+        <div class="chosen"><app-avatar [kind]="avatar()" [size]="120" />{{ nick() || 'שחקן' }} · {{ labels[avatar()] }}</div>
+        <div class="grid" role="group" aria-label="דמויות">
+          @for (a of avatars; track a) {
+            <button type="button" class="pick" [attr.aria-pressed]="a === avatar()" [attr.aria-label]="labels[a]" (click)="avatar.set(a)">
+              <app-avatar [kind]="a" [size]="62" />
+            </button>
+          }
+        </div>
+        @if (error()) { <div class="error" role="alert">{{ error() }}</div> }
+        <button class="btn btn-gold full" (click)="join()" [disabled]="busy()">זה אני!</button>
+        <button class="btn btn-ghost full" (click)="step.set('form')">חזרה</button>
+      }
+      <a class="host-link" routerLink="/host">רוצים להפעיל משחק? כניסה למנחה</a>
+    </main>
+  `,
+})
+export class JoinPage implements OnInit {
+  /** ?pin=123456 from the QR code */
+  readonly pin = input<string>();
+  private readonly socket = inject(SocketService);
+  private readonly router = inject(Router);
+
+  protected readonly avatars = AVATARS;
+  protected readonly labels = AVATAR_LABELS;
+  protected readonly step = signal<'form' | 'avatar'>('form');
+  protected readonly pinValue = signal('');
+  protected readonly nick = signal('');
+  protected readonly avatar = signal<AvatarKind>(AVATARS[Math.floor(Math.random() * AVATARS.length)]);
+  protected readonly error = signal('');
+  protected readonly busy = signal(false);
+  private readonly cleanPin = computed(() => this.pinValue().replace(/\D/g, ''));
+
+  ngOnInit() {
+    if (this.pin()) this.pinValue.set(this.pin()!);
+    // already in a game in this browser → go back to it
+    if (loadSession()?.kind === 'player') void this.router.navigate(['/play']);
+  }
+
+  toAvatar() {
+    this.error.set('');
+    if (this.cleanPin().length !== 6) return this.error.set('קוד המשחק הוא 6 ספרות');
+    if (!this.nick().trim()) return this.error.set('צריך לבחור כינוי');
+    this.step.set('avatar');
+  }
+
+  async join() {
+    this.busy.set(true);
+    this.error.set('');
+    const res = await this.socket.call<{ playerId: string; token: string }>('player:join', {
+      pin: this.cleanPin(), nickname: this.nick(), avatar: this.avatar(),
+    });
+    this.busy.set(false);
+    if (!res.ok) {
+      this.error.set(res.error);
+      if (res.error.includes('כינוי')) this.step.set('form');
+      return;
+    }
+    await this.socket.startSession({ kind: 'player', pin: this.cleanPin(), playerId: res.playerId, token: res.token });
+    await this.router.navigate(['/play']);
+  }
+}
