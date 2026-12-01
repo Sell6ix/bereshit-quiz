@@ -2,6 +2,7 @@ import { ChangeDetectionStrategy, Component, computed, effect, inject, signal } 
 import { Router } from '@angular/router';
 import { AVATAR_LABELS, AVATARS, type AvatarKind } from '@shared/protocol';
 import { countdown } from '../core/countdown';
+import { keepScreenOn } from '../core/wake-lock';
 import { loadSession } from '../core/session';
 import { SocketService } from '../core/socket.service';
 import { Avatar } from '../ui/avatar';
@@ -46,6 +47,7 @@ import { ANSWER_COLORS, Shape, SHAPE_NAMES } from '../ui/shape';
   `,
   template: `
     @if (!socket.connected()) { <div class="offline" role="status">מתחברים מחדש…</div> }
+    <div class="sr-only" aria-live="polite">{{ announce() }}</div>
     <main>
       @if (socket.gone(); as why) {
         <div class="center">
@@ -55,7 +57,7 @@ import { ANSWER_COLORS, Shape, SHAPE_NAMES } from '../ui/shape';
       } @else if (s(); as s) {
         @if (s.phase !== 'lobby' && s.phase !== 'podium') {
           <header>
-            <div class="me"><app-avatar [kind]="s.me.avatar" [size]="40" />{{ s.me.nickname }}</div>
+            <div class="me"><app-avatar [kind]="s.me.avatar" [size]="40" /><bdi>{{ s.me.nickname }}</bdi></div>
             <div class="score">{{ s.me.score.toLocaleString() }}</div>
           </header>
         }
@@ -63,7 +65,7 @@ import { ANSWER_COLORS, Shape, SHAPE_NAMES } from '../ui/shape';
           @case ('lobby') {
             <div class="center">
               <app-avatar [kind]="s.me.avatar" [size]="150" />
-              <div class="big">את/ה בפנים, {{ s.me.nickname }}!</div>
+              <div class="big">את/ה בפנים, <bdi>{{ s.me.nickname }}</bdi>!</div>
               <div class="sub">רואים את השם שלך על המסך הגדול?</div>
               <div class="dots" aria-hidden="true"><i></i><i></i><i></i></div>
               <div class="sub">מחכים שהמנחה יתחיל…</div>
@@ -122,7 +124,7 @@ import { ANSWER_COLORS, Shape, SHAPE_NAMES } from '../ui/shape';
                 <div class="serif" style="font-size: 26px; color: var(--gold)">וְהִנֵּה טוֹב מְאֹד</div>
                 <app-avatar [kind]="s.me.avatar" [size]="130" />
                 <div style="font-size: 64px; font-weight: 800; line-height: 1">{{ f.rank }}</div>
-                <div style="font-size: 22px; font-weight: 700">מקום {{ f.rank }} מתוך {{ f.playerCount }}, {{ s.me.nickname }}!</div>
+                <div style="font-size: 22px; font-weight: 700">מקום {{ f.rank }} מתוך {{ f.playerCount }}, <bdi>{{ s.me.nickname }}</bdi>!</div>
                 <div class="stats">
                   <div><b>{{ f.score.toLocaleString() }}</b><span>נקודות</span></div>
                   <div><b>{{ f.correctCount }}/{{ s.questionCount }}</b><span>נכונות</span></div>
@@ -198,7 +200,21 @@ export class PlayPage {
     return 'var(--night-2)';
   });
 
+  /** Short text for screen readers when the screen changes. */
+  protected readonly announce = computed(() => {
+    const s = this.s();
+    if (!s) return '';
+    switch (s.phase) {
+      case 'lobby': return 'נכנסת למשחק. מחכים שהמנחה יתחיל';
+      case 'intro': return `שאלה ${s.questionIndex + 1} מתחילה`;
+      case 'question': return s.myAnswer === null || s.myAnswer === undefined ? 'אפשר לענות' : 'התשובה נשלחה';
+      case 'podium': return s.final ? `המשחק הסתיים. מקום ${s.final.rank}` : 'המשחק הסתיים';
+      default: return s.lastResult ? (s.lastResult.correct ? `נכון! ${s.lastResult.points} נקודות` : 'לא נכון') : '';
+    }
+  });
+
   constructor() {
+    keepScreenOn();
     if (!loadSession() && !this.s()) void this.router.navigate(['/']);
     effect(() => {
       this.s(); // a new state clears any old error

@@ -1,8 +1,10 @@
-import { ChangeDetectionStrategy, Component, computed, effect, inject, input, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, DestroyRef, effect, inject, input, signal } from '@angular/core';
 import { Router } from '@angular/router';
 import QRCode from 'qrcode';
 import type { PublicPlayer } from '@shared/protocol';
 import { countdown } from '../core/countdown';
+import { SoundService } from '../core/sound.service';
+import { keepScreenOn } from '../core/wake-lock';
 import { loadSession } from '../core/session';
 import { SocketService } from '../core/socket.service';
 import { Avatar } from '../ui/avatar';
@@ -64,6 +66,7 @@ import { ANSWER_COLORS, Shape } from '../ui/shape';
           <app-day-chips [stage]="s.stage" />
           <div class="top-end">
             @if (s.phase !== 'lobby') { <div class="pill">קוד: <b style="letter-spacing: 2px">{{ s.pin }}</b></div> }
+            <button class="icon" (click)="sound.toggleMute()" [attr.aria-pressed]="sound.muted()">{{ sound.muted() ? 'צליל: כבוי' : 'צליל: פועל' }}</button>
             <button class="icon" (click)="fullscreen()" aria-label="מסך מלא">מסך מלא</button>
             <button class="icon" (click)="end()">סיום</button>
           </div>
@@ -83,12 +86,12 @@ import { ANSWER_COLORS, Shape } from '../ui/shape';
               <div class="players">
                 @for (p of s.players; track p.id) {
                   <button class="player" [class.off]="!p.connected" (click)="kick(p)" [attr.aria-label]="'הוצאת ' + p.nickname">
-                    <app-avatar [kind]="p.avatar" [size]="34" /><span>{{ p.nickname }}</span>
+                    <app-avatar [kind]="p.avatar" [size]="34" /><span><bdi>{{ p.nickname }}</bdi></span>
                   </button>
                 } @empty { <div class="pill">מחכים לשחקנים…</div> }
               </div>
               <div class="actions" style="align-items: center">
-                <div class="pill">{{ s.players.length }} שחקנים מחוברים</div>
+                <div class="pill">{{ onlineCount() }} מתוך {{ s.players.length }} שחקנים מחוברים</div>
                 <button class="btn btn-gold" (click)="cmd('host:start')" [disabled]="!s.players.length">התחל משחק</button>
               </div>
             </div>
@@ -117,7 +120,7 @@ import { ANSWER_COLORS, Shape } from '../ui/shape';
             <div class="mid">
               <div class="timer">{{ timeLeft() ?? '∞' }}</div>
               <div style="display: flex; gap: 14px; align-items: center">
-                <div class="answered"><b>{{ s.answeredCount }}</b>תשובות</div>
+                <div class="answered"><b>{{ s.answeredCount }}</b>מתוך {{ onlineCount() }} ענו</div>
                 <button class="btn btn-white" (click)="cmd('host:skip')">דלג</button>
               </div>
             </div>
@@ -160,7 +163,7 @@ import { ANSWER_COLORS, Shape } from '../ui/shape';
                 <div class="lrow" [style.background]="$first ? 'var(--gold)' : 'rgba(255,255,255,.93)'" [style.color]="$first ? 'var(--gold-ink)' : 'var(--ink)'">
                   <span style="width: 28px; font-weight: 800">{{ l.rank }}</span>
                   <app-avatar [kind]="l.avatar" [size]="44" />
-                  <span style="flex: 1">{{ l.nickname }}</span>
+                  <span style="flex: 1"><bdi>{{ l.nickname }}</bdi></span>
                   @if (l.delta) { <span style="font-size: .7em; opacity: .7">+{{ l.delta.toLocaleString() }}</span> }
                   <span style="font-weight: 800">{{ l.score.toLocaleString() }}</span>
                 </div>
@@ -186,7 +189,7 @@ import { ANSWER_COLORS, Shape } from '../ui/shape';
               @for (p of podiumOrder(); track p.rank) {
                 <div class="step">
                   <app-avatar [kind]="p.avatar" [size]="p.rank === 1 ? 84 : 64" />
-                  <span class="shadow">{{ p.nickname }}</span>
+                  <span class="shadow"><bdi>{{ p.nickname }}</bdi></span>
                   <div class="block" [style.height.vh]="p.rank === 1 ? 20 : p.rank === 2 ? 14 : 10"
                        [style.background]="p.rank === 1 ? 'var(--gold)' : p.rank === 2 ? '#c9cfe6' : '#e0a56b'">{{ p.rank }}</div>
                 </div>
@@ -218,6 +221,8 @@ export class HostGamePage {
   protected readonly state = this.socket.hostState;
   protected readonly colors = ANSWER_COLORS;
   protected readonly joinHost = location.host;
+  protected readonly sound = inject(SoundService);
+  protected readonly onlineCount = computed(() => this.state()?.players.filter((p) => p.connected).length ?? 0);
   protected readonly qr = signal('');
 
   protected readonly qNum = computed(() => (this.state()?.question?.index ?? 0) + 1);
@@ -240,6 +245,8 @@ export class HostGamePage {
   });
 
   constructor() {
+    keepScreenOn();
+    this.wireSounds();
     const s = loadSession();
     if (!s || s.kind !== 'host') void this.router.navigate(['/host']);
     effect(() => {
@@ -249,6 +256,29 @@ export class HostGamePage {
         .then((url) => this.qr.set(url))
         .catch(() => this.qr.set(''));
     });
+  }
+
+  /** Music in the lobby, a sound for each phase, ticking in the last seconds. */
+  private wireSounds() {
+    let lastPhase: string | null = null;
+    effect(() => {
+      const phase = this.state()?.phase ?? null;
+      if (phase === lastPhase) return;
+      lastPhase = phase;
+      if (phase === 'lobby') this.sound.startLobbyMusic();
+      else this.sound.stopLoop();
+      if (phase === 'question') this.sound.go();
+      if (phase === 'results') this.sound.gong();
+      if (phase === 'reveal') this.sound.reveal();
+      if (phase === 'podium') this.sound.fanfare();
+    });
+    let lastLeft: number | null = null;
+    effect(() => {
+      const left = this.state()?.phase === 'question' ? this.timeLeft() : null;
+      if (left !== null && left !== lastLeft && left > 0 && left <= 10) this.sound.tick(left <= 5);
+      lastLeft = left;
+    });
+    inject(DestroyRef).onDestroy(() => this.sound.stopLoop());
   }
 
   async cmd(event: 'host:start' | 'host:next' | 'host:skip') {
@@ -289,7 +319,13 @@ export class HostGamePage {
   downloadCsv() {
     const s = this.state();
     if (!s?.report) return;
-    const esc = (v: string | number) => `"${String(v).replace(/"/g, '""')}"`;
+    // Excel runs cells that start with = + - @ as formulas ("CSV injection"): a nickname like
+    // =HYPERLINK(...) must stay plain text, so such values get a leading apostrophe.
+    const esc = (v: string | number) => {
+      let t = String(v);
+      if (typeof v === 'string' && /^[=+\-@\t\r]/.test(t)) t = "'" + t;
+      return `"${t.replace(/"/g, '""')}"`;
+    };
     const lines = [
       ['מקום', 'כינוי', 'נקודות', 'תשובות נכונות', 'רצף שיא'].map(esc).join(','),
       ...s.report.map((r, i) => [i + 1, r.nickname, r.score, r.correctCount, r.bestStreak].map(esc).join(',')),

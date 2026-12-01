@@ -83,3 +83,19 @@ test('friendly nicknames and shuffle keep the right answer', () => {
   assert.ok(g.playerState(p.id)!.lastResult!.correct);
   g.dispose();
 });
+
+test('a dropped player can come back with the same nickname', () => {
+  const g = new Game('333333', quiz, settings, () => {});
+  const a = g.addPlayer('נועה', 'sun');
+  if (typeof a === 'string') throw new Error(a);
+  const oldToken = a.token;
+  assert.equal(g.addPlayer('נועה', 'fish'), 'הכינוי הזה כבר תפוס'); // still connected
+  g.setConnected(a.id, false);
+  const back = g.addPlayer('נועה', 'fish');
+  if (typeof back === 'string') throw new Error(back);
+  assert.equal(back.id, a.id);
+  assert.notEqual(back.token, oldToken);
+  assert.equal(g.getPlayer(a.id, oldToken), undefined);
+  assert.equal(g.hostState().players.length, 1);
+  g.dispose();
+});

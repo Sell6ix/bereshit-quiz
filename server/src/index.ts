@@ -122,8 +122,42 @@ type Cb = ((res: { ok: false; error: string } | ({ ok: true } & Record<string, u
 const fail = (cb: Cb, error: string) => (typeof cb === 'function' ? cb({ ok: false, error }) : undefined);
 const done = (cb: Cb, extra: Record<string, unknown> = {}) => (typeof cb === 'function' ? cb({ ok: true, ...extra }) : undefined);
 
+/*
+ * Guessing PINs: a socket can simply reconnect to dodge the per-socket limit,
+ * so wrong PINs are also counted per IP. A whole class often shares one school IP,
+ * so the limit is generous: 60 misses in a minute → wait a minute.
+ */
+const JOIN_FAIL_LIMIT = Number(process.env.JOIN_FAIL_LIMIT ?? 60);
+const JOIN_FAIL_WINDOW_MS = 60_000;
+const joinFails = new Map<string, { count: number; resetAt: number }>();
+
+function clientIp(socket: Socket): string {
+  // behind Render/Fly the real address is the first entry of X-Forwarded-For
+  const fwd = socket.handshake.headers['x-forwarded-for'];
+  const first = (Array.isArray(fwd) ? fwd[0] : fwd)?.split(',')[0]?.trim();
+  return first || socket.handshake.address;
+}
+
+function joinBlocked(ip: string): boolean {
+  const e = joinFails.get(ip);
+  return !!e && e.resetAt > Date.now() && e.count >= JOIN_FAIL_LIMIT;
+}
+
+function recordJoinFail(ip: string) {
+  const now = Date.now();
+  const e = joinFails.get(ip);
+  if (!e || e.resetAt <= now) joinFails.set(ip, { count: 1, resetAt: now + JOIN_FAIL_WINDOW_MS });
+  else e.count++;
+}
+
+setInterval(() => {
+  const now = Date.now();
+  for (const [ip, e] of joinFails) if (e.resetAt <= now) joinFails.delete(ip);
+}, JOIN_FAIL_WINDOW_MS).unref();
+
 io.on('connection', (socket: Socket<ClientToServer, ServerToClient>) => {
   let role: Role = { kind: 'none' };
+  const ip = clientIp(socket);
 
   // very small per-socket rate limit: 30 events per 5 s
   let budget = 30;
@@ -204,8 +238,12 @@ io.on('connection', (socket: Socket<ClientToServer, ServerToClient>) => {
     const avatar = avatarSchema.safeParse(p?.avatar);
     if (!pin.success) return fail(cb as Cb, 'קוד המשחק צריך להיות 6 ספרות');
     if (!avatar.success) return fail(cb as Cb, 'דמות לא תקינה');
+    if (joinBlocked(ip)) return fail(cb as Cb, 'יותר מדי ניסיונות. נסו שוב בעוד דקה');
     const game = games.get(pin.data);
-    if (!game) return fail(cb as Cb, 'לא מצאנו משחק עם הקוד הזה');
+    if (!game) {
+      recordJoinFail(ip);
+      return fail(cb as Cb, 'לא מצאנו משחק עם הקוד הזה');
+    }
     if (role.kind === 'player') leavePlayer();
 
     const res = game.addPlayer(String(p?.nickname ?? ''), avatar.data);
@@ -217,9 +255,13 @@ io.on('connection', (socket: Socket<ClientToServer, ServerToClient>) => {
   });
 
   socket.on('player:resume', (p, cb) => {
+    if (joinBlocked(ip)) return fail(cb as Cb, 'יותר מדי ניסיונות. נסו שוב בעוד דקה');
     const game = games.get(String(p?.pin));
     const player = game?.getPlayer(String(p?.playerId), String(p?.token));
-    if (!game || !player) return fail(cb as Cb, 'המשחק לא נמצא');
+    if (!game || !player) {
+      recordJoinFail(ip);
+      return fail(cb as Cb, 'המשחק לא נמצא');
+    }
     role = { kind: 'player', pin: game.pin, playerId: player.id };
     socket.join(playerRoom(player.id));
     game.setConnected(player.id, true);

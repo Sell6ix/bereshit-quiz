@@ -83,7 +83,18 @@ export class Game {
     } else {
       nickname = cleanNick(rawNick);
       if (!nickname) return 'צריך לבחור כינוי';
-      if (this.nickTaken(nickname)) return 'הכינוי הזה כבר תפוס';
+      const existing = this.findByNick(nickname);
+      if (existing?.connected) return 'הכינוי הזה כבר תפוס';
+      if (existing) {
+        // Same nickname as a player who dropped out (new phone, cleared browser):
+        // let them back in with their score. The old token stops working.
+        existing.token = randomUUID();
+        existing.avatar = avatar;
+        existing.connected = true;
+        this.touch();
+        this.notify({ all: true });
+        return existing;
+      }
     }
 
     const player: Player = {
@@ -373,9 +384,13 @@ export class Game {
     return [...this.players.keys()];
   }
 
-  private nickTaken(nick: string) {
+  private findByNick(nick: string): Player | undefined {
     const n = nick.toLocaleLowerCase();
-    return [...this.players.values()].some((p) => p.nickname.toLocaleLowerCase() === n);
+    return [...this.players.values()].find((p) => p.nickname.toLocaleLowerCase() === n);
+  }
+
+  private nickTaken(nick: string) {
+    return this.findByNick(nick) !== undefined;
   }
 
   private uniqueNick(base: string) {
