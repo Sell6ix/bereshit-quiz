@@ -82,6 +82,8 @@ export interface QuizSummary {
   title: string;
   subtitle?: string;
   questionCount: number;
+  /** created by the signed-in teacher */
+  own?: boolean;
 }
 
 /* ---------- state pushed to clients ---------- */

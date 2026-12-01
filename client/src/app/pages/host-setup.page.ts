@@ -4,6 +4,7 @@ import { DEFAULT_SETTINGS, type GameSettings, type QuizSummary } from '@shared/p
 import { SocketService } from '../core/socket.service';
 import { loadSession } from '../core/session';
 import { Scene } from '../ui/scene';
+import { TeacherService } from '../core/teacher.service';
 
 interface Option { key: keyof GameSettings; title: string; sub: string }
 
@@ -30,19 +31,36 @@ interface Option { key: keyof GameSettings; title: string; sub: string }
     .switch::after { content: ''; position: absolute; top: 3px; right: 3px; width: 24px; height: 24px; border-radius: 50%; background: #fff; transition: right .2s; }
     .switch[aria-checked="true"] { background: var(--green); } .switch[aria-checked="true"]::after { right: 25px; }
     .error { color: var(--red); }
+    .how { display: grid; gap: 8px; }
+    .how div { display: flex; gap: 10px; align-items: center; font-size: 16px; }
+    .how b { flex: none; width: 28px; height: 28px; border-radius: 50%; background: var(--gold); color: var(--gold-ink); display: grid; place-items: center; }
+    .warn { background: #fff7dc; border: 1px solid #f0d58a; border-radius: 12px; padding: 12px 14px; font-size: 15px; }
+    .own { background: var(--gold); color: var(--gold-ink); font-size: 12px; border-radius: 999px; padding: 2px 8px; margin-inline-start: 8px; vertical-align: middle; }
+    header nav a { color: var(--ink-2); }
   `,
   template: `
     <header>
       <div class="serif" style="font-size: 28px">בְּרֵאשִׁית</div>
-      <a routerLink="/">כניסה כשחקן</a>
+      <nav style="display: flex; gap: 16px">
+        <a routerLink="/teacher">{{ teacher.me() ? 'האזור שלי' : 'כניסת מורים' }}</a>
+        <a routerLink="/">כניסה כשחקן</a>
+      </nav>
     </header>
     <div class="wrap">
       <section class="box main">
         <div class="preview"><app-scene [stage]="7" /></div>
-        <h1>הפעלת משחק</h1>
+        <h1>הפעלת משחק לכיתה</h1>
+        <div class="how">
+          <div><b>1</b>פותחים את המסך הזה במחשב שמחובר למקרן או ללוח</div>
+          <div><b>2</b>התלמידים נכנסים מהטלפון ל־<span dir="ltr">{{ host }}</span> עם הקוד או סורקים QR</div>
+          <div><b>3</b>כשכולם בפנים — "התחל משחק"</div>
+        </div>
+        @if (isPhone) {
+          <div class="warn">נראה שזה טלפון. המסך של המורה עובד גם כאן, אבל הכי טוב להציג אותו על מסך גדול. רוצים לשחק לבד? <a routerLink="/solo/bereshit">תרגול לבד</a></div>
+        }
         @for (q of quizzes(); track q.id) {
           <button class="quiz" [attr.aria-pressed]="q.id === quizId()" (click)="quizId.set(q.id)">
-            <b>{{ q.title }}</b><span>{{ q.subtitle }} · {{ q.questionCount }} שאלות</span>
+            <b>{{ q.title }}@if (q.own) { <span class="own">שלי</span> }</b><span>{{ q.subtitle ? q.subtitle + ' · ' : '' }}{{ q.questionCount }} שאלות</span>
           </button>
         } @empty {
           <div style="color: var(--ink-2)">{{ socket.connected() ? 'טוענים חידונים…' : 'מתחברים לשרת…' }}</div>
@@ -66,6 +84,9 @@ interface Option { key: keyof GameSettings; title: string; sub: string }
 })
 export class HostSetupPage implements OnInit {
   protected readonly socket = inject(SocketService);
+  protected readonly teacher = inject(TeacherService);
+  protected readonly host = location.host;
+  protected readonly isPhone = matchMedia('(max-width: 700px)').matches;
   private readonly router = inject(Router);
   protected readonly quizzes = signal<QuizSummary[]>([]);
   protected readonly quizId = signal<string | null>(null);
@@ -90,7 +111,8 @@ export class HostSetupPage implements OnInit {
       const res = await this.socket.call<{ quizzes: QuizSummary[] }>('quiz:list');
       if (res.ok) {
         this.quizzes.set(res.quizzes);
-        this.quizId.set(res.quizzes[0]?.id ?? null);
+        const wanted = new URLSearchParams(location.search).get('quiz');
+        this.quizId.set(res.quizzes.find((q) => q.id === wanted)?.id ?? res.quizzes[0]?.id ?? null);
       } else {
         await new Promise((r) => setTimeout(r, 1500));
       }

@@ -3,7 +3,7 @@ import { join } from 'node:path';
 import { z } from 'zod';
 import { MAX_STAGE, type Quiz, type QuizSummary } from '../../shared/protocol';
 
-const questionSchema = z
+export const questionSchema = z
   .object({
     type: z.enum(['choice', 'order']).optional(),
     text: z.string().min(1).max(200),
@@ -24,7 +24,7 @@ const questionSchema = z
     message: 'choice questions need `correct` pointing to an existing answer; order questions must not have `correct`',
   });
 
-const quizSchema = z.object({
+export const quizSchema = z.object({
   id: z.string().regex(/^[a-z0-9-]{1,40}$/),
   title: z.string().min(1).max(80),
   subtitle: z.string().max(120).optional(),

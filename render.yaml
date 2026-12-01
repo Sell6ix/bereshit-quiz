@@ -6,3 +6,13 @@ services:
     plan: free
     healthCheckPath: /healthz
     autoDeploy: true
+    envVars:
+      # free Postgres from neon.tech — without it the site runs with the built-in quiz only
+      - key: DATABASE_URL
+        sync: false
+      # "Sign in with Google" OAuth client id (console.cloud.google.com → Credentials)
+      - key: GOOGLE_CLIENT_ID
+        sync: false
+      # signs teacher sessions; Render generates a random value once
+      - key: SESSION_SECRET
+        generateValue: true

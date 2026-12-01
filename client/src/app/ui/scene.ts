@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, computed, input } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, DestroyRef, inject, input, signal } from '@angular/core';
 
 /**
  * The background that grows with the days of creation.
@@ -12,13 +12,17 @@ import { ChangeDetectionStrategy, Component, computed, input } from '@angular/co
   host: { 'aria-hidden': 'true' },
   styles: `
     :host { position: absolute; inset: 0; overflow: hidden; background: #06070f; pointer-events: none; }
-    .layer, svg { position: absolute; inset: 0; width: 100%; height: 100%; transition: opacity 1.6s ease; }
+    .layer, svg { position: absolute; inset: 0; width: 100%; height: 100%; }
+    /* animate only changes after the first paint, so a page never opens with every layer fading out */
+    .all { position: absolute; inset: 0; }
+    .all.ready .layer, .all.ready svg { transition: opacity 1.6s ease; }
     .light { background: radial-gradient(ellipse 70% 60% at 50% 0%, rgba(255,236,190,.55), rgba(255,236,190,0) 70%); }
     .sky { position: absolute; left: 0; right: 0; top: 0; height: 58%; background: linear-gradient(#1f4d8c, #78b2e0); }
     .sea { position: absolute; left: 0; right: 0; top: 58%; bottom: 0; background: linear-gradient(#1d6a86, #0b2c42); }
     .shabbat { background: radial-gradient(ellipse 80% 70% at 50% 10%, rgba(255,200,120,.38), rgba(255,200,120,0) 75%); }
   `,
   template: `
+    <div class="all" [class.ready]="ready()">
     <div class="layer light" [style.opacity]="on(1)"></div>
     <div class="layer" [style.opacity]="on(2)"><div class="sky"></div><div class="sea"></div></div>
 
@@ -101,10 +105,18 @@ import { ChangeDetectionStrategy, Component, computed, input } from '@angular/co
       <g><circle cx="600" cy="690" r="5" fill="#f06a9b"/><circle cx="830" cy="650" r="5" fill="#ffd56a"/><circle cx="1050" cy="690" r="5" fill="#f06a9b"/>
         <circle cx="1180" cy="640" r="5" fill="#fff"/><circle cx="760" cy="660" r="4" fill="#fff"/><circle cx="1110" cy="610" r="4" fill="#ffd56a"/></g>
     </svg>
+    </div>
   `,
 })
 export class Scene {
   readonly stage = input(0);
+  protected readonly ready = signal(false);
+
+  constructor() {
+    const t = setTimeout(() => this.ready.set(true), 150);
+    inject(DestroyRef).onDestroy(() => clearTimeout(t));
+  }
+
   protected on(n: number) {
     return this.stage() >= n ? 1 : 0;
   }

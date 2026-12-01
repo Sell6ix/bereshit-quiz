@@ -58,6 +58,31 @@ import { ANSWER_COLORS, Shape } from '../ui/shape';
     .seq-item { display: flex; align-items: center; gap: 10px; border-radius: 14px; padding: 12px 18px; font-size: clamp(18px, 3.2vh, 30px); font-weight: 700; box-shadow: 0 6px 0 rgba(0,0,0,.25); }
     .seq-item .n { width: 34px; height: 34px; border-radius: 50%; background: #fff; color: var(--ink); display: grid; place-items: center; font-weight: 800; }
     .actions { display: flex; flex-wrap: wrap; gap: 12px; justify-content: center; }
+    /* a phone or a narrow window: everything stacks, nothing is cut off */
+    @media (max-width: 700px) {
+      :host { overflow: auto; }
+      .ui { height: auto; min-height: 100%; padding: 12px; gap: 12px; }
+      .top { flex-wrap: wrap; justify-content: center; }
+      app-day-chips { order: 3; transform: scale(.85); }
+      .top-end { flex-wrap: wrap; justify-content: center; }
+      .icon { padding: 8px 12px; font-size: 13px; }
+      .lobby-card { flex-direction: column; text-align: center; padding: 18px; }
+      .pin { font-size: 52px; letter-spacing: 3px; }
+      .players { max-height: none; max-width: 100%; }
+      .qtext { font-size: 24px; }
+      .mid { flex-wrap: wrap; justify-content: center; }
+      .timer { width: 84px; height: 84px; font-size: 34px; }
+      .tiles { grid-template-columns: 1fr; gap: 8px; }
+      .tile { min-height: 56px; font-size: 18px; padding: 0 14px; }
+      .chart { min-height: 220px; gap: 10px; }
+      .col { width: 18vw; }
+      .corner { position: static; align-self: center; }
+      .rows { width: 100%; }
+      .lrow { height: 52px; font-size: 17px; padding: 0 12px; gap: 10px; }
+      .verse { font-size: 40px; }
+      .step { width: 28vw; font-size: 16px; }
+      .step .block { font-size: 32px; }
+    }
     .center-msg { margin: auto; text-align: center; display: flex; flex-direction: column; gap: 16px; align-items: center; }
   `,
   template: `

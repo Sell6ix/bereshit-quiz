@@ -19,7 +19,8 @@ export default defineConfig({
   webServer: {
     command: 'node server/dist/server/src/index.js',
     url: `http://localhost:${PORT}/healthz`,
-    env: { PORT: String(PORT) },
+    // DEV_LOGIN: name-only teacher login (never in production); no DATABASE_URL → in-memory PGlite
+    env: { PORT: String(PORT), DEV_LOGIN: '1' },
     reuseExistingServer: !process.env.CI,
   },
 });

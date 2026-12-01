@@ -7,6 +7,9 @@ import compression from 'compression';
 import { Server, type Socket } from 'socket.io';
 import { z } from 'zod';
 import { AVATARS, DEFAULT_SETTINGS, type ClientToServer, type ServerToClient } from '../../shared/protocol';
+import { apiRouter, QuizStore, saveReport } from './api';
+import { verifySession } from './auth';
+import { openDb, type Db } from './db';
 import { Game, type NotifyTarget } from './game';
 import { loadQuizzes, summarize } from './quizzes';
 
@@ -25,6 +28,10 @@ const CORS_ORIGIN = process.env.CORS_ORIGIN; // only needed when client is serve
 
 const quizzes = loadQuizzes(QUIZ_DIR);
 const games = new Map<string, Game>();
+// set in start(), before the server accepts connections
+let db: Db | null = null;
+let store = new QuizStore(quizzes, null);
+let api: express.Router | null = null;
 
 /* ------------------------------ http ------------------------------ */
 
@@ -37,11 +44,13 @@ app.use(
     contentSecurityPolicy: {
       directives: {
         defaultSrc: ["'self'"],
-        scriptSrc: ["'self'"],
-        styleSrc: ["'self'", "'unsafe-inline'"],
+        // accounts.google.com: the "Sign in with Google" button
+        scriptSrc: ["'self'", 'https://accounts.google.com/gsi/client'],
+        styleSrc: ["'self'", "'unsafe-inline'", 'https://accounts.google.com/gsi/style'],
+        frameSrc: ['https://accounts.google.com/gsi/'],
         fontSrc: ["'self'"],
-        imgSrc: ["'self'", 'data:'],
-        connectSrc: ["'self'", 'ws:', 'wss:'],
+        imgSrc: ["'self'", 'data:', 'https://*.googleusercontent.com'],
+        connectSrc: ["'self'", 'ws:', 'wss:', 'https://accounts.google.com/gsi/'],
         // the hosting platform terminates TLS; keep plain http working for local/LAN play
         upgradeInsecureRequests: null,
       },
@@ -49,13 +58,14 @@ app.use(
   }),
 );
 app.get('/healthz', (_req, res) => {
-  res.json({ ok: true, games: games.size });
+  res.json({ ok: true, games: games.size, db: !!db });
 });
+app.use('/api', (req, res, next) => (api ? api(req, res, next) : res.status(503).json({ error: 'השרת עולה…' })));
 
 if (existsSync(CLIENT_DIST)) {
   app.use(express.static(CLIENT_DIST, { maxAge: '1h', index: false }));
   // SPA fallback: every other GET returns index.html so Angular routing works on refresh
-  app.get(/^(?!\/socket\.io).*/, (_req, res) => {
+  app.get(/^(?!\/socket\.io|\/api\/).*/, (_req, res) => {
     res.setHeader('Cache-Control', 'no-cache');
     res.sendFile(join(CLIENT_DIST, 'index.html'));
   });
@@ -155,8 +165,15 @@ setInterval(() => {
   for (const [ip, e] of joinFails) if (e.resetAt <= now) joinFails.delete(ip);
 }, JOIN_FAIL_WINDOW_MS).unref();
 
+// a signed-in teacher sends its session token; players and guests connect without one
+io.use((socket, next) => {
+  socket.data.teacherId = verifySession(socket.handshake.auth?.token) ?? null;
+  next();
+});
+
 io.on('connection', (socket: Socket<ClientToServer, ServerToClient>) => {
   let role: Role = { kind: 'none' };
+  const teacherId: string | null = socket.data.teacherId ?? null;
   const ip = clientIp(socket);
 
   // very small per-socket rate limit: 30 events per 5 s
@@ -167,17 +184,29 @@ io.on('connection', (socket: Socket<ClientToServer, ServerToClient>) => {
   const hostGame = (): Game | undefined => (role.kind === 'host' ? games.get(role.pin) : undefined);
   const playerGame = () => (role.kind === 'player' ? games.get(role.pin) : undefined);
 
-  socket.on('quiz:list', (cb) => done(cb as Cb, { quizzes: [...quizzes.values()].map(summarize) }));
+  socket.on('quiz:list', async (cb) => {
+    const own = teacherId ? await store.ownedBy(teacherId).catch(() => []) : [];
+    done(cb as Cb, {
+      quizzes: [...own.map((q) => ({ ...summarize(q), own: true })), ...store.builtIn().map(summarize)],
+    });
+  });
 
-  socket.on('host:create', (p, cb) => {
-    const quiz = quizzes.get(String(p?.quizId));
-    if (!quiz) return fail(cb as Cb, 'החידון לא נמצא');
+  socket.on('host:create', async (p, cb) => {
+    const found = await store.get(String(p?.quizId)).catch(() => null);
+    if (!found || (found.ownerId && found.ownerId !== teacherId)) return fail(cb as Cb, 'החידון לא נמצא');
+    const quiz = found.quiz;
     const settings = settingsSchema.safeParse(p?.settings ?? DEFAULT_SETTINGS);
     if (!settings.success) return fail(cb as Cb, 'הגדרות לא תקינות');
     if (games.size >= MAX_GAMES) return fail(cb as Cb, 'השרת עמוס, נסו שוב בעוד דקה');
 
     const pin = newPin();
-    const game = new Game(pin, quiz, settings.data, (t) => push(game, t));
+    const game = new Game(pin, quiz, settings.data, (t) => push(game, t), (final) => {
+      // signed-in teachers get the report saved to "my reports"
+      if (!db || !teacherId || !final.report) return;
+      saveReport(db, teacherId, quiz.title, {
+        quizId: quiz.id, players: final.report, questions: final.questionStats ?? [],
+      }).catch((e) => console.error('could not save report', e));
+    });
     games.set(pin, game);
     role = { kind: 'host', pin };
     socket.join(hostRoom(pin));
@@ -299,6 +328,16 @@ io.on('connection', (socket: Socket<ClientToServer, ServerToClient>) => {
   });
 });
 
-httpServer.listen(PORT, () => {
-  console.log(`Bereshit quiz listening on http://localhost:${PORT} (${quizzes.size} quiz(zes) loaded)`);
+async function start() {
+  db = await openDb();
+  store = new QuizStore(quizzes, db);
+  api = apiRouter(db, store);
+  httpServer.listen(PORT, () => {
+    console.log(`Bereshit quiz listening on http://localhost:${PORT} (${quizzes.size} quiz(zes) loaded, database: ${db ? 'on' : 'off'})`);
+  });
+}
+
+start().catch((e) => {
+  console.error('Failed to start', e);
+  process.exit(1);
 });

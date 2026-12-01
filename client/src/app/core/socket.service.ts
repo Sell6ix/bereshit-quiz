@@ -2,12 +2,17 @@ import { Injectable, signal } from '@angular/core';
 import { io, type Socket } from 'socket.io-client';
 import type { ClientToServer, HostState, PlayerState, ServerToClient } from '@shared/protocol';
 import { clearSession, loadSession, saveSession, type Session } from './session';
+import { teacherToken } from './teacher.service';
 
 type Result<T> = ({ ok: true } & T) | { ok: false; error: string };
 
 @Injectable({ providedIn: 'root' })
 export class SocketService {
-  private readonly socket: Socket<ServerToClient, ClientToServer> = io({ transports: ['websocket', 'polling'] });
+  // the auth callback runs on every (re)connect, so a teacher who just signed in is recognised
+  private readonly socket: Socket<ServerToClient, ClientToServer> = io({
+    transports: ['websocket', 'polling'],
+    auth: (cb) => cb({ token: teacherToken() }),
+  });
 
   readonly connected = signal(false);
   readonly hostState = signal<HostState | null>(null);
@@ -33,6 +38,12 @@ export class SocketService {
     });
     this.socket.on('player:kicked', () => this.leave('kicked'));
     this.socket.on('game:ended', () => this.leave('ended'));
+  }
+
+  /** Reconnect so the server sees the current teacher token. */
+  reconnect() {
+    this.socket.disconnect();
+    this.socket.connect();
   }
 
   /** Emits an event and waits for the server's answer. Never throws. */

@@ -77,6 +77,8 @@ export class Game {
     private readonly quiz: Quiz,
     readonly settings: GameSettings,
     private readonly notify: (target: NotifyTarget) => void,
+    /** called once when the game reaches the podium */
+    private onFinish?: (final: HostState) => void,
   ) {
     this.questions = quiz.questions.map((q) => prepareQuestion(q, settings.shuffleAnswers));
   }
@@ -297,6 +299,11 @@ export class Game {
     if (durationMs !== null && onEnd) this.timer = setTimeout(onEnd, durationMs);
     if (phase === 'podium') this.stage = Math.max(this.stage, this.maxRevealStage());
     this.notify({ all: true });
+    if (phase === 'podium' && this.onFinish) {
+      const cb = this.onFinish;
+      this.onFinish = undefined;
+      cb(this.hostState());
+    }
   }
 
   private clearTimer() {

@@ -14,7 +14,7 @@ import { Avatar } from '../ui/avatar';
   styles: `
     :host { display: flex; min-height: 100dvh; background: var(--night-2); justify-content: center; }
     main { width: 100%; max-width: 440px; padding: 40px 20px; display: flex; flex-direction: column; gap: 22px; align-items: center; }
-    .logo { font-size: 48px; margin-top: 4vh; }
+    .logo { font-size: 48px; margin-top: 2vh; }
     form.card { width: 100%; padding: 22px; display: flex; flex-direction: column; gap: 12px; }
     label { font-size: 15px; font-weight: 500; color: var(--ink-2); }
     .pin { text-align: center; font-weight: 800; font-size: 28px; letter-spacing: 4px; }
@@ -24,13 +24,20 @@ import { Avatar } from '../ui/avatar';
     .chosen { display: flex; flex-direction: column; align-items: center; gap: 8px; font-size: 22px; font-weight: 800; }
     .sub { color: var(--muted); font-size: 15px; text-align: center; }
     .full { width: 100%; }
-    .host-link { color: var(--muted); font-size: 14px; margin-top: auto; }
+    .lead { font-size: 18px; font-weight: 700; text-align: center; }
+    .others { width: 100%; display: flex; flex-direction: column; gap: 10px; margin-top: 6px; }
+    .other { display: flex; gap: 14px; align-items: center; text-decoration: none; color: #fff; background: rgba(255,255,255,.08);
+      border: 1px solid rgba(255,255,255,.18); border-radius: 16px; padding: 14px 16px; }
+    .other:hover { background: rgba(255,255,255,.14); }
+    .other svg { flex: none; color: var(--gold); }
+    .other b { display: block; font-size: 17px; } .other small { display: block; color: var(--muted); font-size: 14px; margin-top: 2px; }
   `,
   template: `
     <main>
       <div class="serif logo">בְּרֵאשִׁית</div>
 
       @if (step() === 'form') {
+        <div class="lead">תלמידים: הכניסו את הקוד שמופיע על המסך של המורה</div>
         <form class="card" (ngSubmit)="toAvatar()">
           <label for="pin">קוד משחק</label>
           <input id="pin" class="field pin" name="pin" inputmode="numeric" autocomplete="off" maxlength="7"
@@ -41,7 +48,16 @@ import { Avatar } from '../ui/avatar';
           @if (error()) { <div class="error" role="alert" style="color: var(--red)">{{ error() }}</div> }
           <button class="btn btn-dark" type="submit">המשך</button>
         </form>
-        <div class="sub">את הקוד רואים על המסך הגדול</div>
+        <div class="others">
+          <a class="other" routerLink="/host">
+            <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/></svg>
+            <span><b>אני מורה — פתיחת משחק לכיתה</b><small>פותחים במחשב שמחובר למקרן. התלמידים נכנסים מהטלפון עם הקוד שיופיע.</small></span>
+          </a>
+          <a class="other" routerLink="/solo/bereshit">
+            <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21c1.5-4 4.5-6 8-6s6.5 2 8 6"/></svg>
+            <span><b>לשחק לבד</b><small>תרגול בלי מורה ובלי קוד, בקצב שלך — על מכשיר אחד.</small></span>
+          </a>
+        </div>
       } @else {
         <h1 class="serif" style="margin: 0; font-size: 30px">בחרו דמות</h1>
         <div class="sub">כל דמות היא משהו שנברא בששת הימים</div>
@@ -57,7 +73,6 @@ import { Avatar } from '../ui/avatar';
         <button class="btn btn-gold full" (click)="join()" [disabled]="busy()">זה אני!</button>
         <button class="btn btn-ghost full" (click)="step.set('form')">חזרה</button>
       }
-      <a class="host-link" routerLink="/host">רוצים להפעיל משחק? כניסה למנחה</a>
     </main>
   `,
 })
