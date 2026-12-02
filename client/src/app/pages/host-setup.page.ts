@@ -42,7 +42,10 @@ interface Option { key: keyof GameSettings; title: string; sub: string }
     <header>
       <div class="serif" style="font-size: 28px">בְּרֵאשִׁית</div>
       <nav style="display: flex; gap: 16px">
-        <a routerLink="/teacher">{{ teacher.me() ? 'האזור שלי' : 'כניסת מורים' }}</a>
+        <!-- the teacher area exists only when the server has a database and a sign-in method -->
+        @if (teacher.config()?.accounts) {
+          <a routerLink="/teacher">{{ teacher.me() ? 'האזור שלי' : 'כניסת מורים' }}</a>
+        }
         <a routerLink="/">כניסה כשחקן</a>
       </nav>
     </header>
