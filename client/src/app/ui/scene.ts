@@ -133,9 +133,11 @@ export const DAY_LETTERS = ['א׳', 'ב׳', 'ג׳', 'ד׳', 'ה׳', 'ו׳', 'ז�
     .d { width: 32px; height: 32px; border-radius: 50%; display: grid; place-items: center; font-weight: 700; font-size: 14px;
       background: rgba(255,255,255,.12); color: #c9cfe6; transition: background .6s; }
     .d.done { background: #ffd56a; color: #2a1d00; }
+    .d.eden { width: auto; padding: 0 10px; border-radius: 999px; white-space: nowrap; }
+    @media (max-width: 400px) { :host { gap: 4px; padding: 5px 8px; } .d { width: 28px; height: 28px; font-size: 13px; } }
   `,
   template: `@for (d of days; track $index) { <span class="d" [class.done]="$index < stage()">{{ d }}</span> }
-    @if (stage() >= 8) { <span class="d done" style="width: auto; padding: 0 10px; border-radius: 999px">גן עדן</span> }
+    @if (stage() >= 8) { <span class="d done eden">גן עדן</span> }
     <span class="sr-only">{{ label() }}</span>`,
 })
 export class DayChips {

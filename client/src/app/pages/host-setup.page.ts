@@ -17,7 +17,7 @@ interface Option { key: keyof GameSettings; title: string; sub: string }
     :host { display: block; min-height: 100dvh; background: var(--paper); color: var(--ink); }
     header { display: flex; justify-content: space-between; align-items: center; padding: 14px 32px; background: #fff; border-bottom: 1px solid var(--line); }
     header a { color: var(--ink-2); font-size: 15px; }
-    .wrap { max-width: 1240px; margin: 0 auto; padding: 28px 24px; display: flex; flex-wrap: wrap; gap: 24px; align-items: flex-start; }
+    .wrap { max-width: 1240px; margin: 0 auto; padding: 28px max(16px, env(safe-area-inset-right)) calc(28px + env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left)); display: flex; flex-wrap: wrap; gap: 24px; align-items: flex-start; }
     .box { background: #fff; border: 1px solid var(--line); border-radius: 18px; padding: 24px; min-width: 0; display: flex; flex-direction: column; gap: 16px; }
     .main { flex: 999 1 520px; } .side { flex: 1 1 360px; }
     .preview { position: relative; width: 100%; aspect-ratio: 16 / 9; border-radius: 12px; overflow: hidden; }
@@ -54,9 +54,9 @@ interface Option { key: keyof GameSettings; title: string; sub: string }
         <div class="preview"><app-scene [stage]="7" /></div>
         <h1>הפעלת משחק לכיתה</h1>
         <div class="how">
-          <div><b>1</b>פותחים את המסך הזה במחשב שמחובר למקרן או ללוח</div>
-          <div><b>2</b>התלמידים נכנסים מהטלפון ל־<span dir="ltr">{{ host }}</span> עם הקוד או סורקים QR</div>
-          <div><b>3</b>כשכולם בפנים — "התחל משחק"</div>
+          <div><b>1</b><span>פותחים את המסך הזה במחשב שמחובר למקרן או ללוח</span></div>
+          <div><b>2</b><span>התלמידים נכנסים מהטלפון ל־<bdi dir="ltr">{{ host }}</bdi> עם הקוד, או סורקים QR</span></div>
+          <div><b>3</b><span>כשכולם בפנים — "התחל משחק"</span></div>
         </div>
         @if (isPhone) {
           <div class="warn">נראה שזה טלפון. המסך של המורה עובד גם כאן, אבל הכי טוב להציג אותו על מסך גדול. רוצים לשחק לבד? <a routerLink="/solo/bereshit">תרגול לבד</a></div>

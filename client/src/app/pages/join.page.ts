@@ -13,7 +13,8 @@ import { Avatar } from '../ui/avatar';
   imports: [FormsModule, Avatar, RouterLink],
   styles: `
     :host { display: flex; min-height: 100dvh; background: var(--night-2); justify-content: center; }
-    main { width: 100%; max-width: 440px; padding: 40px 20px; display: flex; flex-direction: column; gap: 22px; align-items: center; }
+    main { width: 100%; max-width: 440px; display: flex; flex-direction: column; gap: 22px; align-items: center;
+      padding: max(32px, env(safe-area-inset-top)) 20px max(28px, env(safe-area-inset-bottom)); }
     .logo { font-size: 48px; margin-top: 2vh; }
     form.card { width: 100%; padding: 22px; display: flex; flex-direction: column; gap: 12px; }
     label { font-size: 15px; font-weight: 500; color: var(--ink-2); }

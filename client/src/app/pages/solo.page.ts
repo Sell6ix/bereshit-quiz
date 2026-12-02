@@ -50,7 +50,8 @@ function prepare(q: QuizQuestion): Played {
   imports: [Scene, DayChips, Shape, RouterLink],
   styles: `
     :host { position: fixed; inset: 0; display: block; color: #fff; overflow: auto; }
-    main { position: relative; min-height: 100%; max-width: 760px; margin: 0 auto; padding: 16px 16px 28px; display: flex; flex-direction: column; gap: 14px; }
+    main { position: relative; min-height: 100%; max-width: 760px; margin: 0 auto;
+      padding: max(16px, env(safe-area-inset-top)) 16px max(28px, env(safe-area-inset-bottom)); display: flex; flex-direction: column; gap: 14px; }
     header { display: flex; justify-content: space-between; align-items: center; gap: 10px; }
     .home { color: #fff; font-family: var(--serif); font-weight: 900; font-size: 24px; text-decoration: none; text-shadow: 0 2px 10px rgba(0,0,0,.6); }
     .center { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 16px; text-align: center; }
@@ -63,7 +64,7 @@ function prepare(q: QuizQuestion): Played {
     @media (min-width: 640px) { .answers { grid-template-columns: 1fr 1fr; } }
     .ans { border: none; border-radius: 16px; color: #fff; font-size: 20px; font-weight: 700; min-height: 68px; display: flex; align-items: center; gap: 14px;
       padding: 10px 16px; text-align: right; box-shadow: 0 5px 0 rgba(0,0,0,.3); }
-    .ans[aria-pressed="true"] { opacity: .55; }
+    .ans[aria-pressed="true"] { box-shadow: 0 0 0 3px #fff, 0 5px 0 rgba(0,0,0,.3); }
     .badge { width: 34px; height: 34px; flex: none; border-radius: 50%; border: 2px dashed rgba(255,255,255,.7); display: grid; place-items: center; font-size: 18px; font-weight: 800; }
     .badge.on { background: #fff; color: var(--ink); border: none; }
     .count { width: 120px; height: 120px; border-radius: 50%; background: var(--gold); color: var(--gold-ink); display: grid; place-items: center; font-size: 60px; font-weight: 800; }

@@ -17,7 +17,8 @@ import { ANSWER_COLORS, Shape, SHAPE_NAMES } from '../ui/shape';
   host: { '[style.background]': 'bg()' },
   styles: `
     :host { display: flex; justify-content: center; min-height: 100dvh; transition: background .4s; }
-    main { width: 100%; max-width: 520px; padding: 18px 16px 24px; display: flex; flex-direction: column; gap: 14px; min-height: 100dvh; }
+    main { width: 100%; max-width: 520px; display: flex; flex-direction: column; gap: 14px; min-height: 100dvh;
+      padding: max(16px, env(safe-area-inset-top)) max(16px, env(safe-area-inset-right)) max(20px, env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left)); }
     header { display: flex; justify-content: space-between; align-items: center; }
     .me { display: flex; align-items: center; gap: 10px; font-weight: 700; }
     .score { background: rgba(0,0,0,.25); border-radius: 999px; padding: 8px 14px; font-weight: 700; }
@@ -27,6 +28,8 @@ import { ANSWER_COLORS, Shape, SHAPE_NAMES } from '../ui/shape';
     .q { background: #fff; color: var(--ink); border-radius: 14px; padding: 14px 16px; font-size: 20px; font-weight: 700; line-height: 1.3; }
     .answers { flex: 1; display: grid; grid-template-columns: 1fr 1fr; grid-auto-rows: 1fr; gap: 12px; min-height: 320px; }
     .answers.one-col { grid-template-columns: 1fr; }
+    /* with text on the phone: shape at the start, text next to it, like a list */
+    .answers.one-col .ans { flex-direction: row; justify-content: flex-start; text-align: right; padding: 12px 18px; gap: 14px; font-size: 20px; }
     .ans { border: none; border-radius: 18px; color: #fff; font-size: 19px; font-weight: 700; display: flex; flex-direction: column;
       align-items: center; justify-content: center; gap: 10px; padding: 12px; box-shadow: 0 6px 0 rgba(0,0,0,.3); }
     .ans:active { transform: translateY(3px); box-shadow: 0 3px 0 rgba(0,0,0,.3); }
@@ -46,7 +49,7 @@ import { ANSWER_COLORS, Shape, SHAPE_NAMES } from '../ui/shape';
     .order-list { display: flex; flex-direction: column; gap: 10px; flex: 1; }
     .order-item { border: none; border-radius: 16px; color: #fff; font-size: 19px; font-weight: 700; min-height: 64px;
       display: flex; align-items: center; gap: 12px; padding: 10px 14px; text-align: right; box-shadow: 0 5px 0 rgba(0,0,0,.3); }
-    .order-item[aria-pressed="true"] { opacity: .55; }
+    .order-item[aria-pressed="true"] { box-shadow: 0 0 0 3px #fff, 0 5px 0 rgba(0,0,0,.3); }
     .badge { width: 36px; height: 36px; flex: none; border-radius: 50%; border: 2px dashed rgba(255,255,255,.7); display: grid; place-items: center; font-size: 20px; font-weight: 800; }
     .badge.on { background: #fff; color: var(--ink); border: none; }
     .sent { margin: 0; padding: 0 24px 0 0; text-align: right; font-size: 20px; line-height: 1.7; }

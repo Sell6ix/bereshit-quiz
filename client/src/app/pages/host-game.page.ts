@@ -19,10 +19,12 @@ import { ANSWER_COLORS, Shape } from '../ui/shape';
   host: { '(document:keydown)': 'onKey($event)' },
   styles: `
     :host { position: fixed; inset: 0; display: block; color: #fff; overflow: hidden; }
-    .ui { position: relative; height: 100%; display: flex; flex-direction: column; gap: 2vh; padding: 3vh 3vw; }
+    .ui { position: relative; height: 100%; display: flex; flex-direction: column; gap: 2vh;
+      padding: max(3vh, env(safe-area-inset-top)) max(3vw, env(safe-area-inset-right)) max(3vh, env(safe-area-inset-bottom)) max(3vw, env(safe-area-inset-left)); }
     .top { display: flex; align-items: center; justify-content: space-between; gap: 16px; }
     .top-end { display: flex; gap: 10px; align-items: center; }
-    .icon { background: rgba(6,7,15,.6); color: #fff; border: none; border-radius: 999px; padding: 10px 16px; font-size: 15px; }
+    .icon { background: rgba(6,7,15,.6); color: #fff; border: none; border-radius: 999px; padding: 0 16px; min-height: 44px; min-width: 44px; font-size: 15px;
+      display: inline-flex; align-items: center; justify-content: center; }
     .grow { flex: 1; min-height: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2.4vh; text-align: center; }
     .lobby-card { padding: 3vh 4vw; display: flex; gap: 3vw; align-items: center; text-align: right; }
     .lobby-card img { width: min(22vh, 200px); height: auto; border-radius: 10px; }
@@ -61,11 +63,16 @@ import { ANSWER_COLORS, Shape } from '../ui/shape';
     /* a phone or a narrow window: everything stacks, nothing is cut off */
     @media (max-width: 700px) {
       :host { overflow: auto; }
-      .ui { height: auto; min-height: 100%; padding: 12px; gap: 12px; }
-      .top { flex-wrap: wrap; justify-content: center; }
-      app-day-chips { order: 3; transform: scale(.85); }
-      .top-end { flex-wrap: wrap; justify-content: center; }
-      .icon { padding: 8px 12px; font-size: 13px; }
+      .ui { height: auto; min-height: 100%; gap: 12px;
+        padding: max(10px, env(safe-area-inset-top)) 12px max(16px, env(safe-area-inset-bottom)); }
+      /* row 1: logo + code + buttons, row 2: the days */
+      .top { flex-wrap: wrap; gap: 8px; }
+      .top .serif { font-size: 24px !important; }
+      app-day-chips { order: 3; flex-basis: 100%; justify-content: center; }
+      .top-end { gap: 6px; }
+      .top-end .pill { padding: 6px 10px; font-size: 14px; }
+      .icon { padding: 0 12px; font-size: 14px; }
+      .fs { display: none; } /* phones have no real fullscreen for pages (iPhone), and it's not needed */
       .lobby-card { flex-direction: column; text-align: center; padding: 18px; }
       .pin { font-size: 52px; letter-spacing: 3px; }
       .players { max-height: none; max-width: 100%; }
@@ -74,9 +81,9 @@ import { ANSWER_COLORS, Shape } from '../ui/shape';
       .timer { width: 84px; height: 84px; font-size: 34px; }
       .tiles { grid-template-columns: 1fr; gap: 8px; }
       .tile { min-height: 56px; font-size: 18px; padding: 0 14px; }
-      .chart { min-height: 220px; gap: 10px; }
-      .col { width: 18vw; }
-      .corner { position: static; align-self: center; }
+      .chart { min-height: 0; gap: 10px; flex-wrap: wrap; }
+      .col { width: 17vw; }
+      .corner { position: static; order: 9; flex-basis: 100%; }
       .rows { width: 100%; }
       .lrow { height: 52px; font-size: 17px; padding: 0 12px; gap: 10px; }
       .verse { font-size: 40px; }
@@ -94,8 +101,15 @@ import { ANSWER_COLORS, Shape } from '../ui/shape';
           <app-day-chips [stage]="s.stage" />
           <div class="top-end">
             @if (s.phase !== 'lobby') { <div class="pill">קוד: <b style="letter-spacing: 2px">{{ s.pin }}</b></div> }
-            <button class="icon" (click)="sound.toggleMute()" [attr.aria-pressed]="sound.muted()">{{ sound.muted() ? 'צליל: כבוי' : 'צליל: פועל' }}</button>
-            <button class="icon" (click)="fullscreen()" aria-label="מסך מלא">מסך מלא</button>
+            <button class="icon" (click)="sound.toggleMute()" [attr.aria-pressed]="!sound.muted()" aria-label="צליל" [title]="sound.muted() ? 'הצליל כבוי' : 'הצליל פועל'">
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M11 5 6 9H3v6h3l5 4z" />
+                @if (sound.muted()) { <path d="m22 9-6 6M16 9l6 6" /> } @else { <path d="M15.5 8.5a5 5 0 0 1 0 7M19 5a10 10 0 0 1 0 14" /> }
+              </svg>
+            </button>
+            <button class="icon fs" (click)="fullscreen()" aria-label="מסך מלא" title="מסך מלא">
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5" /></svg>
+            </button>
             <button class="icon" (click)="end()">סיום</button>
           </div>
         </div>
