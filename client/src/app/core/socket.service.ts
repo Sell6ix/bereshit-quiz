@@ -10,7 +10,10 @@ type Result<T> = ({ ok: true } & T) | { ok: false; error: string };
 export class SocketService {
   // the auth callback runs on every (re)connect, so a teacher who just signed in is recognised
   private readonly socket: Socket<ServerToClient, ClientToServer> = io({
-    transports: ['websocket', 'polling'],
+    // Start with plain HTTP long-polling and upgrade to WebSocket when the network allows it.
+    // Some school / company networks block WebSockets: websocket-first would hang on "connecting…" there.
+    transports: ['polling', 'websocket'],
+    tryAllTransports: true,
     auth: (cb) => cb({ token: teacherToken() }),
   });
 
