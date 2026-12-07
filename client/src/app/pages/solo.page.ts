@@ -2,7 +2,7 @@ import { ChangeDetectionStrategy, Component, computed, DestroyRef, inject, input
 import { RouterLink } from '@angular/router';
 import type { Quiz, QuizQuestion } from '@shared/protocol';
 import { keepScreenOn } from '../core/wake-lock';
-import { DayChips, Scene } from '../ui/scene';
+import { DayChips, Scene, STAGE_NAMES } from '../ui/scene';
 import { ANSWER_COLORS, Shape } from '../ui/shape';
 
 type Phase = 'loading' | 'error' | 'start' | 'intro' | 'question' | 'feedback' | 'reveal' | 'end';
@@ -155,7 +155,7 @@ function prepare(q: QuizQuestion): Played {
         }
         @case ('reveal') {
           <div class="center">
-            <div class="pill" style="color: var(--gold); font-weight: 700">{{ cur()?.q?.tag }}</div>
+            <div class="pill" style="color: var(--gold); font-weight: 700">{{ stageNames[cur()?.q?.reveal?.stage ?? 0] }}</div>
             <div class="serif verse">{{ cur()?.q?.reveal?.verse }}</div>
             <div class="shadow" style="font-size: 20px">נוסף לעולם: {{ cur()?.q?.reveal?.label }}</div>
             <app-day-chips [stage]="stage()" />
@@ -185,6 +185,7 @@ function prepare(q: QuizQuestion): Played {
 export class SoloPage implements OnInit {
   readonly id = input.required<string>();
   protected readonly colors = ANSWER_COLORS;
+  protected readonly stageNames = STAGE_NAMES;
   protected readonly phase = signal<Phase>('loading');
   protected readonly error = signal('');
   protected readonly quiz = signal<Quiz | null>(null);

@@ -8,7 +8,7 @@ import { keepScreenOn } from '../core/wake-lock';
 import { loadSession } from '../core/session';
 import { SocketService } from '../core/socket.service';
 import { Avatar } from '../ui/avatar';
-import { DayChips, Scene } from '../ui/scene';
+import { DayChips, Scene, STAGE_NAMES } from '../ui/scene';
 import { ANSWER_COLORS, Shape } from '../ui/shape';
 
 /** The big shared screen (projector / smartboard). */
@@ -232,7 +232,7 @@ import { ANSWER_COLORS, Shape } from '../ui/shape';
 
         @if (s.phase === 'reveal' && s.reveal) {
           <div class="grow">
-            <div class="pill" style="color: var(--gold); font-weight: 700; font-size: 20px">{{ s.reveal.tag }}</div>
+            <div class="pill" style="color: var(--gold); font-weight: 700; font-size: 20px">{{ stageNames[s.reveal.stage] }}</div>
             <div class="serif verse">{{ s.reveal.verse }}</div>
             <div class="shadow" style="font-size: 22px">נוסף לעולם: {{ s.reveal.label }}</div>
             <button class="btn btn-white" style="margin-top: 2vh" (click)="cmd('host:next')">{{ isLast() ? 'לתוצאות הסופיות' : 'לשאלה הבאה' }}</button>
@@ -277,6 +277,7 @@ export class HostGamePage {
   private readonly router = inject(Router);
   protected readonly state = this.socket.hostState;
   protected readonly colors = ANSWER_COLORS;
+  protected readonly stageNames = STAGE_NAMES;
   protected readonly joinHost = location.host;
   protected readonly sound = inject(SoundService);
   protected readonly onlineCount = computed(() => this.state()?.players.filter((p) => p.connected).length ?? 0);

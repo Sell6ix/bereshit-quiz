@@ -124,6 +124,9 @@ export class Scene {
 
 export const DAY_LETTERS = ['א׳', 'ב׳', 'ג׳', 'ד׳', 'ה׳', 'ו׳', 'ז׳'];
 
+/** Name of each background stage, shown on the "creation" screen (questions may be in any order). */
+export const STAGE_NAMES = ['', 'יום ראשון', 'יום שני', 'יום שלישי', 'יום רביעי', 'יום חמישי', 'יום שישי', 'יום שביעי', 'גן עדן'];
+
 /** The seven day chips at the top; filled ones are already built into the background. */
 @Component({
   selector: 'app-day-chips',
