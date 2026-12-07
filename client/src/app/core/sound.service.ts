@@ -6,11 +6,15 @@ import { Injectable, signal } from '@angular/core';
  */
 @Injectable({ providedIn: 'root' })
 export class SoundService {
-  readonly muted = signal(readMuted());
+  /** all sound off */
+  readonly muted = signal(readFlag('bereshit-muted'));
+  /** background music off (effects stay) */
+  readonly musicOff = signal(readFlag('bereshit-music-off'));
   private ctx: AudioContext | null = null;
   private master: GainNode | null = null;
   private loop: ReturnType<typeof setInterval> | null = null;
   private loopStep = 0;
+  private style: MusicStyle | null = null;
 
   constructor() {
     const unlock = () => {
@@ -23,25 +27,63 @@ export class SoundService {
 
   toggleMute() {
     this.muted.update((m) => !m);
-    try {
-      localStorage.setItem('bereshit-muted', this.muted() ? '1' : '0');
-    } catch {
-      /* ignore */
-    }
+    writeFlag('bereshit-muted', this.muted());
     if (this.master) this.master.gain.value = this.muted() ? 0 : 0.5;
   }
 
-  /** Calm pentatonic arpeggio while waiting in the lobby. */
-  startLobbyMusic() {
-    if (this.loop) return;
-    const notes = [392, 440, 523.25, 587.33, 659.25, 587.33, 523.25, 440];
-    const bass = [196, 174.61, 220, 196];
+  toggleMusic() {
+    this.musicOff.update((m) => !m);
+    writeFlag('bereshit-music-off', this.musicOff());
+  }
+
+  /**
+   * Background music, synthesised and looped:
+   * - 'lobby': bright pentatonic arpeggio while people join (and after the podium)
+   * - 'game': calm chord pads (D – Bm – G – A) with a soft arpeggio under the questions
+   * Calling it with the style already playing does nothing, so it can be called on every state change.
+   */
+  music(style: MusicStyle | null) {
+    if (style === this.style) return;
+    this.stopLoop();
+    this.style = style;
+    if (!style) return;
     this.loopStep = 0;
-    this.loop = setInterval(() => {
-      const i = this.loopStep++;
-      this.tone(notes[i % notes.length], 0, 0.45, 'triangle', 0.12);
-      if (i % 4 === 0) this.tone(bass[(i / 4) % bass.length], 0, 1.6, 'sine', 0.16);
-    }, 420);
+    if (style === 'lobby') {
+      const notes = [392, 440, 523.25, 587.33, 659.25, 587.33, 523.25, 440];
+      const bass = [196, 174.61, 220, 196];
+      this.loop = setInterval(() => {
+        if (this.musicOff()) return;
+        const i = this.loopStep++;
+        this.tone(notes[i % notes.length], 0, 0.45, 'triangle', 0.1);
+        if (i % 4 === 0) this.tone(bass[(i / 4) % bass.length], 0, 1.6, 'sine', 0.14);
+      }, 420);
+    } else {
+      // D, Bm, G, A — each chord lasts 8 steps of 480 ms
+      const chords = [
+        [146.83, 220, 293.66, 369.99],
+        [123.47, 185, 246.94, 293.66],
+        [98, 146.83, 196, 246.94],
+        [110, 164.81, 220, 277.18],
+      ];
+      const arp = [0, 1, 2, 3, 2, 1, 2, 3];
+      this.loop = setInterval(() => {
+        if (this.musicOff()) return;
+        const i = this.loopStep++;
+        const chord = chords[Math.floor(i / 8) % chords.length];
+        const step = i % 8;
+        if (step === 0) {
+          this.tone(chord[0], 0, 3.8, 'sine', 0.11); // bass
+          for (const f of chord.slice(1)) this.tone(f, 0, 3.8, 'sine', 0.03); // pad
+        }
+        if (step === 4) this.tone(chord[0], 0, 1.6, 'sine', 0.07);
+        if (step % 2 === 0) this.tone(chord[arp[step]] * 2, 0, 0.6, 'triangle', 0.035);
+      }, 480);
+    }
+  }
+
+  /** kept for older callers */
+  startLobbyMusic() {
+    this.music('lobby');
   }
 
   stopLoop() {
@@ -108,10 +150,20 @@ export class SoundService {
   }
 }
 
-function readMuted(): boolean {
+export type MusicStyle = 'lobby' | 'game';
+
+function readFlag(key: string): boolean {
   try {
-    return localStorage.getItem('bereshit-muted') === '1';
+    return localStorage.getItem(key) === '1';
   } catch {
     return false;
+  }
+}
+
+function writeFlag(key: string, on: boolean) {
+  try {
+    localStorage.setItem(key, on ? '1' : '0');
+  } catch {
+    /* ignore */
   }
 }

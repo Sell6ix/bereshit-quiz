@@ -53,6 +53,8 @@ import { ANSWER_COLORS, Shape, SHAPE_NAMES } from '../ui/shape';
     .badge { width: 36px; height: 36px; flex: none; border-radius: 50%; border: 2px dashed rgba(255,255,255,.7); display: grid; place-items: center; font-size: 20px; font-weight: 800; }
     .badge.on { background: #fff; color: var(--ink); border: none; }
     .sent { margin: 0; padding: 0 24px 0 0; text-align: right; font-size: 20px; line-height: 1.7; }
+    .center, .answers, .order-list, .q { animation: enter .35s ease both; }
+    @keyframes enter { from { opacity: 0; transform: translateY(8px); } }
     .offline { position: fixed; top: 0; left: 0; right: 0; background: var(--red); text-align: center; padding: 6px; font-size: 14px; z-index: 5; }
   `,
   template: `

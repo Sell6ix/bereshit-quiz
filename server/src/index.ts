@@ -6,7 +6,7 @@ import helmet from 'helmet';
 import compression from 'compression';
 import { Server, type Socket } from 'socket.io';
 import { z } from 'zod';
-import { AVATARS, DEFAULT_SETTINGS, type ClientToServer, type ServerToClient } from '../../shared/protocol';
+import { AVATARS, DEFAULT_SETTINGS, type ClientToServer, type HostStep, type ServerToClient } from '../../shared/protocol';
 import { apiRouter, QuizStore, saveReport } from './api';
 import { verifySession } from './auth';
 import { openDb, type Db } from './db';
@@ -230,16 +230,25 @@ io.on('connection', (socket: Socket<ClientToServer, ServerToClient>) => {
     return err ? fail(cb, err) : done(cb);
   });
 
-  socket.on('host:next', (cb) => {
+  /** (step, cb) or just (cb) from older clients */
+  const args = (p: unknown, cb: unknown): [HostStep, Cb] =>
+    typeof p === 'function' ? [{}, p as Cb] : [(p ?? {}) as HostStep, cb as Cb];
+
+  socket.on('host:next', (p, c) => {
+    const [step, cb] = args(p, c);
     const g = hostGame();
     if (!g) return fail(cb, 'אין משחק');
+    // pressed on a screen that has already moved on (double click, key + click, slow network): ignore
+    if (!g.isAt(step)) return done(cb, { ignored: true });
     const err = g.next();
     return err ? fail(cb, err) : done(cb);
   });
 
-  socket.on('host:skip', (cb) => {
+  socket.on('host:skip', (p, c) => {
+    const [step, cb] = args(p, c);
     const g = hostGame();
     if (!g) return fail(cb, 'אין משחק');
+    if (!g.isAt(step)) return done(cb, { ignored: true });
     if (g.phase !== 'question' && g.phase !== 'intro') return fail(cb, 'אין מה לדלג');
     g.next();
     done(cb);

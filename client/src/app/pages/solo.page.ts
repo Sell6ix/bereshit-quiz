@@ -1,6 +1,7 @@
 import { ChangeDetectionStrategy, Component, computed, DestroyRef, inject, input, OnInit, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import type { Quiz, QuizQuestion } from '@shared/protocol';
+import { SoundService } from '../core/sound.service';
 import { keepScreenOn } from '../core/wake-lock';
 import { DayChips, Scene, STAGE_NAMES } from '../ui/scene';
 import { ANSWER_COLORS, Shape } from '../ui/shape';
@@ -79,7 +80,15 @@ function prepare(q: QuizQuestion): Played {
     <main>
       <header>
         <a class="home" routerLink="/">בְּרֵאשִׁית</a>
-        @if (quiz() && phase() !== 'start') { <div class="pill">{{ score().toLocaleString() }} נק׳</div> }
+        <div style="display: flex; gap: 8px; align-items: center">
+          @if (quiz() && phase() !== 'start') { <div class="pill">{{ score().toLocaleString() }} נק׳</div> }
+          <button class="pill" style="border: none; color: #fff; min-height: 40px" (click)="sound.toggleMute()" [attr.aria-pressed]="!sound.muted()" aria-label="צליל">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M11 5 6 9H3v6h3l5 4z" />
+              @if (sound.muted()) { <path d="m22 9-6 6M16 9l6 6" /> } @else { <path d="M15.5 8.5a5 5 0 0 1 0 7M19 5a10 10 0 0 1 0 14" /> }
+            </svg>
+          </button>
+        </div>
       </header>
 
       @switch (phase()) {
@@ -215,12 +224,16 @@ export class SoloPage implements OnInit {
     return c.q.type === 'order' ? c.correctOrder.map((i) => c.answers[i]).join(' ← ') : c.answers[c.correct];
   });
 
+  protected readonly sound = inject(SoundService);
   private timer: ReturnType<typeof setInterval> | null = null;
   private startedAt = 0;
 
   constructor() {
     keepScreenOn();
-    inject(DestroyRef).onDestroy(() => this.stopTimer());
+    inject(DestroyRef).onDestroy(() => {
+      this.stopTimer();
+      this.sound.music(null);
+    });
   }
 
   async ngOnInit() {
@@ -238,6 +251,7 @@ export class SoloPage implements OnInit {
   }
 
   begin() {
+    this.sound.music('game');
     this.toIntro();
   }
 
@@ -256,6 +270,7 @@ export class SoloPage implements OnInit {
 
   afterFeedback() {
     if (this.cur()?.q.reveal) {
+      this.sound.reveal();
       this.stage.update((s) => Math.max(s, this.cur()!.q.reveal!.stage));
       this.phase.set('reveal');
     } else {
@@ -266,6 +281,8 @@ export class SoloPage implements OnInit {
   next() {
     if (this.isLast()) {
       this.phase.set('end');
+      this.sound.music(null);
+      this.sound.fanfare();
       return;
     }
     this.qi.update((i) => i + 1);
@@ -273,6 +290,7 @@ export class SoloPage implements OnInit {
   }
 
   restart() {
+    this.sound.music('game');
     this.reset();
     this.toIntro();
   }
@@ -301,6 +319,7 @@ export class SoloPage implements OnInit {
   private toQuestion() {
     this.stopTimer();
     this.phase.set('question');
+    this.sound.go();
     this.startedAt = performance.now();
     this.msLeft.set(this.limit() * 1000);
     if (!this.timed()) return;

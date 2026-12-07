@@ -161,6 +161,13 @@ export class Game {
     return null;
   }
 
+  /** Is the game still on the screen the host pressed a button on? (Missing fields match anything.) */
+  isAt(step: { from?: Phase; q?: number }): boolean {
+    if (step.from !== undefined && step.from !== this.phase) return false;
+    if (step.q !== undefined && this.phase !== 'lobby' && step.q !== this.qi) return false;
+    return true;
+  }
+
   /** The host's "next" button. */
   next(): string | null {
     this.touch();
@@ -470,7 +477,7 @@ export function cleanNick(raw: string): string {
     .slice(0, MAX_NICK);
 }
 
-const FEMININE: AvatarKind[] = ['sun', 'bird', 'sheep'];
+const FEMININE: AvatarKind[] = ['sun', 'bird', 'sheep', 'dove', 'bee', 'frog'];
 const ADJECTIVES: [string, string][] = [
   ['זריז', 'זריזה'], ['חכם', 'חכמה'], ['אמיץ', 'אמיצה'], ['שמח', 'שמחה'],
   ['נוצץ', 'נוצצת'], ['סקרן', 'סקרנית'], ['מהיר', 'מהירה'], ['שקט', 'שקטה'],

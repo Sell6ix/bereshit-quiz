@@ -90,10 +90,17 @@ import { ANSWER_COLORS, Shape } from '../ui/shape';
       .step { width: 28vw; font-size: 16px; }
       .step .block { font-size: 32px; }
     }
+    .toast { position: fixed; z-index: 5; bottom: 20px; left: 50%; transform: translateX(-50%); background: var(--red); color: #fff;
+      border-radius: 12px; padding: 12px 20px; font-weight: 700; box-shadow: 0 8px 24px rgba(0,0,0,.4); }
+    /* every screen eases in instead of jumping */
+    .grow, .qcard, .mid, .chart, .tiles { animation: enter .4s ease both; }
+    .tiles { animation-delay: .08s; }
+    @keyframes enter { from { opacity: 0; transform: translateY(10px); } }
     .center-msg { margin: auto; text-align: center; display: flex; flex-direction: column; gap: 16px; align-items: center; }
   `,
   template: `
     <app-scene [stage]="state()?.stage ?? 0" />
+    @if (toast()) { <div class="toast" role="alert">{{ toast() }}</div> }
     <div class="ui">
       @if (state(); as s) {
         <div class="top">
@@ -105,6 +112,12 @@ import { ANSWER_COLORS, Shape } from '../ui/shape';
               <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                 <path d="M11 5 6 9H3v6h3l5 4z" />
                 @if (sound.muted()) { <path d="m22 9-6 6M16 9l6 6" /> } @else { <path d="M15.5 8.5a5 5 0 0 1 0 7M19 5a10 10 0 0 1 0 14" /> }
+              </svg>
+            </button>
+            <button class="icon" (click)="sound.toggleMusic()" [attr.aria-pressed]="!sound.musicOff()" aria-label="מוזיקה" [title]="sound.musicOff() ? 'המוזיקה כבויה' : 'המוזיקה פועלת'">
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M9 18V5l11-2v13" /><circle cx="6" cy="18" r="3" /><circle cx="17" cy="16" r="3" />
+                @if (sound.musicOff()) { <path d="M3 3l18 18" /> }
               </svg>
             </button>
             <button class="icon fs" (click)="fullscreen()" aria-label="מסך מלא" title="מסך מלא">
@@ -134,7 +147,7 @@ import { ANSWER_COLORS, Shape } from '../ui/shape';
               </div>
               <div class="actions" style="align-items: center">
                 <div class="pill">{{ onlineCount() }} מתוך {{ s.players.length }} שחקנים מחוברים</div>
-                <button class="btn btn-gold" (click)="cmd('host:start')" [disabled]="!s.players.length">התחל משחק</button>
+                <button class="btn btn-gold" (click)="cmd('host:start')" [disabled]="!s.players.length || busy()">התחל משחק</button>
               </div>
             </div>
           }
@@ -163,7 +176,7 @@ import { ANSWER_COLORS, Shape } from '../ui/shape';
               <div class="timer">{{ timeLeft() ?? '∞' }}</div>
               <div style="display: flex; gap: 14px; align-items: center">
                 <div class="answered"><b>{{ s.answeredCount }}</b>מתוך {{ onlineCount() }} ענו</div>
-                <button class="btn btn-white" (click)="cmd('host:skip')">דלג</button>
+                <button class="btn btn-white" (click)="cmd('host:skip')" [disabled]="busy()">דלג</button>
               </div>
             </div>
           } @else if (s.results && s.question?.type === 'order') {
@@ -177,7 +190,7 @@ import { ANSWER_COLORS, Shape } from '../ui/shape';
                   <div class="seq-item" [style.background]="colors[i]"><span class="n">{{ $index + 1 }}</span><app-shape [index]="i" [size]="22" />{{ s.question?.answers?.[i] }}</div>
                 }
               </div>
-              <button class="btn btn-white corner" (click)="cmd('host:next')">המשך</button>
+              <button class="btn btn-white corner" (click)="cmd('host:next')" [disabled]="busy()">המשך</button>
             </div>
           } @else if (s.results; as r) {
             <div class="chart">
@@ -193,7 +206,7 @@ import { ANSWER_COLORS, Shape } from '../ui/shape';
                   </div>
                 </div>
               }
-              <button class="btn btn-white corner" (click)="cmd('host:next')">המשך</button>
+              <button class="btn btn-white corner" (click)="cmd('host:next')" [disabled]="busy()">המשך</button>
             </div>
           }
 
@@ -226,7 +239,7 @@ import { ANSWER_COLORS, Shape } from '../ui/shape';
                 </div>
               }
             </div>
-            <button class="btn btn-gold" (click)="cmd('host:next')">המשך</button>
+            <button class="btn btn-gold" (click)="cmd('host:next')" [disabled]="busy()">המשך</button>
           </div>
         }
 
@@ -235,7 +248,7 @@ import { ANSWER_COLORS, Shape } from '../ui/shape';
             <div class="pill" style="color: var(--gold); font-weight: 700; font-size: 20px">{{ stageNames[s.reveal.stage] }}</div>
             <div class="serif verse">{{ s.reveal.verse }}</div>
             <div class="shadow" style="font-size: 22px">נוסף לעולם: {{ s.reveal.label }}</div>
-            <button class="btn btn-white" style="margin-top: 2vh" (click)="cmd('host:next')">{{ isLast() ? 'לתוצאות הסופיות' : 'לשאלה הבאה' }}</button>
+            <button class="btn btn-white" style="margin-top: 2vh" (click)="cmd('host:next')" [disabled]="busy()">{{ isLast() ? 'לתוצאות הסופיות' : 'לשאלה הבאה' }}</button>
           </div>
         }
 
@@ -282,6 +295,9 @@ export class HostGamePage {
   protected readonly sound = inject(SoundService);
   protected readonly onlineCount = computed(() => this.state()?.players.filter((p) => p.connected).length ?? 0);
   protected readonly qr = signal('');
+  /** a host command is on its way to the server */
+  protected readonly busy = signal(false);
+  protected readonly toast = signal('');
 
   protected readonly qNum = computed(() => (this.state()?.question?.index ?? 0) + 1);
   protected readonly isLast = computed(() => this.qNum() === this.state()?.questionCount);
@@ -323,12 +339,15 @@ export class HostGamePage {
       const phase = this.state()?.phase ?? null;
       if (phase === lastPhase) return;
       lastPhase = phase;
-      if (phase === 'lobby') this.sound.startLobbyMusic();
-      else this.sound.stopLoop();
+      if (phase === 'lobby') this.sound.music('lobby');
+      else if (phase === 'podium') {
+        this.sound.music(null);
+        this.sound.fanfare();
+        setTimeout(() => this.state()?.phase === 'podium' && this.sound.music('lobby'), 2600);
+      } else if (phase) this.sound.music('game');
       if (phase === 'question') this.sound.go();
       if (phase === 'results') this.sound.gong();
       if (phase === 'reveal') this.sound.reveal();
-      if (phase === 'podium') this.sound.fanfare();
     });
     let lastLeft: number | null = null;
     effect(() => {
@@ -336,11 +355,29 @@ export class HostGamePage {
       if (left !== null && left !== lastLeft && left > 0 && left <= 10) this.sound.tick(left <= 5);
       lastLeft = left;
     });
-    inject(DestroyRef).onDestroy(() => this.sound.stopLoop());
+    inject(DestroyRef).onDestroy(() => this.sound.music(null));
   }
 
+  /**
+   * Sends a host command once: buttons are locked until the server answers, and the command carries the
+   * screen it was pressed on, so a double click or a key press + click can never skip a screen.
+   */
   async cmd(event: 'host:start' | 'host:next' | 'host:skip') {
-    await this.socket.call(event);
+    if (this.busy()) return;
+    const s = this.state();
+    this.busy.set(true);
+    const res = event === 'host:start'
+      ? await this.socket.call(event)
+      : await this.socket.call(event, { from: s?.phase, q: s?.question?.index ?? 0 });
+    this.busy.set(false);
+    if (!res.ok) this.flash(res.error);
+  }
+
+  private flashTimer: ReturnType<typeof setTimeout> | undefined;
+  private flash(msg: string) {
+    this.toast.set(msg);
+    clearTimeout(this.flashTimer);
+    this.flashTimer = setTimeout(() => this.toast.set(''), 3500);
   }
 
   async kick(p: PublicPlayer) {

@@ -6,12 +6,14 @@
 export const AVATARS = [
   'sun', 'moon', 'star', 'fish', 'bird', 'whale',
   'tree', 'flower', 'lion', 'sheep', 'owl', 'turtle',
+  'dove', 'deer', 'bee', 'butterfly', 'frog', 'camel', 'rabbit', 'elephant',
 ] as const;
 export type AvatarKind = (typeof AVATARS)[number];
 
 export const AVATAR_LABELS: Record<AvatarKind, string> = {
   sun: 'שמש', moon: 'ירח', star: 'כוכב', fish: 'דג', bird: 'ציפור', whale: 'לווייתן',
   tree: 'עץ', flower: 'פרח', lion: 'אריה', sheep: 'כבשה', owl: 'ינשוף', turtle: 'צב',
+  dove: 'יונה', deer: 'צבי', bee: 'דבורה', butterfly: 'פרפר', frog: 'צפרדע', camel: 'גמל', rabbit: 'ארנב', elephant: 'פיל',
 };
 
 /** Background stage: 0 = darkness … 7 = Shabbat, 8 = Gan Eden (chapter 2). */
@@ -172,13 +174,23 @@ export interface PlayerState {
 
 export type Ack<T = object> = (res: ({ ok: true } & T) | { ok: false; error: string }) => void;
 
+export interface HostStep {
+  from?: Phase;
+  /** question index the host was on */
+  q?: number;
+}
+
 export interface ClientToServer {
   'quiz:list': (cb: Ack<{ quizzes: QuizSummary[] }>) => void;
   'host:create': (p: { quizId: string; settings: GameSettings }, cb: Ack<{ pin: string; hostToken: string }>) => void;
   'host:resume': (p: { pin: string; hostToken: string }, cb: Ack) => void;
   'host:start': (cb?: Ack) => void;
-  'host:next': (cb?: Ack) => void;
-  'host:skip': (cb?: Ack) => void;
+  /**
+   * `from` = the screen the host was looking at when the button was pressed. The server ignores a press made
+   * from a screen that is already gone, so a double click or a slow network never skips a screen.
+   */
+  'host:next': (p: HostStep | Ack | undefined, cb?: Ack) => void;
+  'host:skip': (p: HostStep | Ack | undefined, cb?: Ack) => void;
   'host:kick': (p: { playerId: string }, cb?: Ack) => void;
   'host:end': (cb?: Ack) => void;
   'player:join': (p: { pin: string; nickname: string; avatar: AvatarKind }, cb: Ack<{ playerId: string; token: string }>) => void;

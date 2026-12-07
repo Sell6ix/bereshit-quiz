@@ -4,6 +4,7 @@ import { AVATAR_LABELS, type AvatarKind } from '@shared/protocol';
 const BG: Record<AvatarKind, string> = {
   sun: '#FFF1C2', moon: '#23305E', star: '#3B2F73', fish: '#CDEEF7', bird: '#DCEBFF', whale: '#D6E6FB',
   tree: '#DDF0D0', flower: '#FDE3EC', lion: '#FBE6CC', sheep: '#9FD18B', owl: '#E9DDF5', turtle: '#CDEBF5',
+  dove: '#D6EEF8', deer: '#F6E7D2', bee: '#FFF4C2', butterfly: '#EDE2FB', frog: '#D8F0C8', camel: '#FBEBD0', rabbit: '#FBE3E8', elephant: '#E0E7EF',
 };
 
 /** Round player badge: one creature or thing from the six days of creation. */
@@ -89,6 +90,74 @@ const BG: Record<AvatarKind, string> = {
       <circle cx="25" cy="30" r="7" fill="#fff"/><circle cx="39" cy="30" r="7" fill="#fff"/>
       <circle cx="26" cy="30" r="3.2" fill="#14161f"/><circle cx="38" cy="30" r="3.2" fill="#14161f"/>
       <polygon points="29,36 35,36 32,41" fill="#FFB547"/>
+    }
+    @case ('dove') {
+      <path d="M8 46q10-2 14-10" fill="none" stroke="#5FA84B" stroke-width="2.5" stroke-linecap="round"/>
+      <ellipse cx="10" cy="44" rx="4" ry="2.2" fill="#5FA84B" transform="rotate(-30 10 44)"/><ellipse cx="15" cy="40" rx="4" ry="2.2" fill="#5FA84B" transform="rotate(-50 15 40)"/>
+      <ellipse cx="34" cy="38" rx="17" ry="11" fill="#fff"/>
+      <path d="M26 34q8-14 22-8q-10 2-14 12z" fill="#D5DCE6"/>
+      <circle cx="46" cy="27" r="8" fill="#fff"/>
+      <polygon points="53,26 60,28 53,30" fill="#FFB547"/>
+      <circle cx="48" cy="25" r="1.8" fill="#14161f"/>
+      <path d="M17 40l-7 5 9-1z" fill="#fff"/>
+    }
+    @case ('deer') {
+      <g fill="none" stroke="#8A5A2B" stroke-width="3" stroke-linecap="round"><path d="M22 20l-6-10M19 15l-6 1M42 20l6-10M45 15l6 1"/></g>
+      <ellipse cx="19" cy="26" rx="6" ry="3.5" fill="#B9773E" transform="rotate(-25 19 26)"/><ellipse cx="45" cy="26" rx="6" ry="3.5" fill="#B9773E" transform="rotate(25 45 26)"/>
+      <ellipse cx="32" cy="36" rx="13" ry="16" fill="#B9773E"/>
+      <ellipse cx="32" cy="45" rx="8" ry="6" fill="#E7C49A"/>
+      <ellipse cx="32" cy="42" rx="3" ry="2" fill="#3a2000"/>
+      <circle cx="26" cy="32" r="2.2" fill="#14161f"/><circle cx="38" cy="32" r="2.2" fill="#14161f"/>
+      <circle cx="25" cy="24" r="1.3" fill="#F3DDBE"/><circle cx="39" cy="25" r="1.3" fill="#F3DDBE"/>
+    }
+    @case ('bee') {
+      <ellipse cx="28" cy="22" rx="8" ry="11" fill="#fff" opacity=".85" transform="rotate(-20 28 22)"/><ellipse cx="38" cy="22" rx="8" ry="11" fill="#fff" opacity=".85" transform="rotate(20 38 22)"/>
+      <ellipse cx="34" cy="36" rx="16" ry="12" fill="#FFC23A"/>
+      <path d="M30 25v22M38 25v22" stroke="#2b2b2b" stroke-width="4"/>
+      <polygon points="50,36 57,33 57,39" fill="#2b2b2b"/>
+      <circle cx="17" cy="36" r="8" fill="#2b2b2b"/>
+      <circle cx="14" cy="34" r="2.2" fill="#fff"/><circle cx="19" cy="34" r="2.2" fill="#fff"/>
+      <path d="M14 28q-4-8-1-10M19 28q2-8 6-9" fill="none" stroke="#2b2b2b" stroke-width="2" stroke-linecap="round"/>
+    }
+    @case ('butterfly') {
+      <ellipse cx="20" cy="24" rx="12" ry="10" fill="#A97BEA"/><ellipse cx="44" cy="24" rx="12" ry="10" fill="#A97BEA"/>
+      <ellipse cx="22" cy="42" rx="9" ry="8" fill="#F06A9B"/><ellipse cx="42" cy="42" rx="9" ry="8" fill="#F06A9B"/>
+      <circle cx="18" cy="23" r="3.5" fill="#FFD56A"/><circle cx="46" cy="23" r="3.5" fill="#FFD56A"/>
+      <rect x="29" y="18" width="6" height="32" rx="3" fill="#3B2F73"/>
+      <path d="M30 19q-4-8-8-9M34 19q4-8 8-9" fill="none" stroke="#3B2F73" stroke-width="2" stroke-linecap="round"/>
+      <circle cx="31" cy="23" r="1" fill="#fff"/><circle cx="33" cy="23" r="1" fill="#fff"/>
+    }
+    @case ('frog') {
+      <ellipse cx="32" cy="41" rx="21" ry="14" fill="#5DB34A"/>
+      <circle cx="21" cy="25" r="8" fill="#5DB34A"/><circle cx="43" cy="25" r="8" fill="#5DB34A"/>
+      <circle cx="21" cy="25" r="5" fill="#fff"/><circle cx="43" cy="25" r="5" fill="#fff"/>
+      <circle cx="22" cy="26" r="2.5" fill="#14161f"/><circle cx="42" cy="26" r="2.5" fill="#14161f"/>
+      <path d="M22 42q10 7 20 0" fill="none" stroke="#2D6E24" stroke-width="2.5" stroke-linecap="round"/>
+      <circle cx="17" cy="40" r="3" fill="#F49AA8" opacity=".8"/><circle cx="47" cy="40" r="3" fill="#F49AA8" opacity=".8"/>
+    }
+    @case ('camel') {
+      <g fill="#A8733F"><rect x="18" y="42" width="4" height="14" rx="2"/><rect x="25" y="43" width="4" height="13" rx="2"/><rect x="34" y="43" width="4" height="13" rx="2"/><rect x="40" y="42" width="4" height="14" rx="2"/></g>
+      <ellipse cx="30" cy="40" rx="17" ry="9" fill="#C8935A"/>
+      <circle cx="23" cy="32" r="7" fill="#C8935A"/><circle cx="35" cy="32" r="7" fill="#C8935A"/>
+      <path d="M43 38q4-10 3-18" fill="none" stroke="#C8935A" stroke-width="7" stroke-linecap="round"/>
+      <ellipse cx="50" cy="19" rx="8" ry="5" fill="#C8935A"/>
+      <circle cx="51" cy="17" r="1.6" fill="#14161f"/>
+    }
+    @case ('rabbit') {
+      <ellipse cx="25" cy="16" rx="5" ry="13" fill="#fff"/><ellipse cx="39" cy="16" rx="5" ry="13" fill="#fff"/>
+      <ellipse cx="25" cy="16" rx="2.5" ry="9" fill="#F7B7C4"/><ellipse cx="39" cy="16" rx="2.5" ry="9" fill="#F7B7C4"/>
+      <circle cx="32" cy="38" r="15" fill="#fff"/>
+      <circle cx="26" cy="35" r="2.2" fill="#14161f"/><circle cx="38" cy="35" r="2.2" fill="#14161f"/>
+      <path d="M30 41h4l-2 2.5z" fill="#F07A93"/>
+      <path d="M32 43.5v2M20 41h7M20 44l7-1M44 41h-7M44 44l-7-1" fill="none" stroke="#C9C6BD" stroke-width="1.3" stroke-linecap="round"/>
+    }
+    @case ('elephant') {
+      <circle cx="16" cy="30" r="12" fill="#8A97A9"/><circle cx="48" cy="30" r="12" fill="#8A97A9"/>
+      <circle cx="16" cy="30" r="7" fill="#F2B8C2" opacity=".7"/><circle cx="48" cy="30" r="7" fill="#F2B8C2" opacity=".7"/>
+      <circle cx="32" cy="30" r="15" fill="#9AA7B8"/>
+      <path d="M32 38q0 14 8 16" fill="none" stroke="#9AA7B8" stroke-width="7" stroke-linecap="round"/>
+      <path d="M26 41l-3 6M38 41l3 6" stroke="#fff" stroke-width="3" stroke-linecap="round"/>
+      <circle cx="26" cy="28" r="2.2" fill="#14161f"/><circle cx="38" cy="28" r="2.2" fill="#14161f"/>
     }
     @case ('turtle') {
       <ellipse cx="16" cy="46" rx="5" ry="3" fill="#8CC08A"/><ellipse cx="42" cy="46" rx="5" ry="3" fill="#8CC08A"/>

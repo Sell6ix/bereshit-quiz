@@ -115,3 +115,30 @@ test('a whole game over sockets', async () => {
 
   for (const s of [host, ...players]) s.disconnect();
 });
+
+test('a double "next" from the same screen moves only one step', async () => {
+  await ready;
+  const host = await connect();
+  const created = await call(host, 'host:create', {
+    quizId: 'bereshit',
+    settings: { shuffleAnswers: false, showQuestionOnDevices: true, friendlyNicknames: false, unlimitedTime: false },
+  });
+  const p = await connect();
+  await call(p, 'player:join', { pin: created.pin, nickname: 'x', avatar: 'sun' });
+  const qP = until<HostState>(host, 'host:state', (s) => s.phase === 'question');
+  await call(host, 'host:start');
+  await qP;
+  await call(host, 'host:skip', { from: 'question', q: 0 });
+  // two presses on the results screen, as a double click would send
+  const [a, b] = await Promise.all([
+    call(host, 'host:next', { from: 'results', q: 0 }),
+    call(host, 'host:next', { from: 'results', q: 0 }),
+  ]);
+  assert.ok(a.ok && b.ok);
+  assert.equal([a, b].filter((r) => r.ignored).length, 1);
+  const st = await new Promise<HostState>((res) => { host.once('host:state', res); host.emit('host:resume', { pin: created.pin, hostToken: created.hostToken }, () => undefined); });
+  assert.equal(st.phase, 'leaderboard'); // not skipped past it to the reveal screen
+  // old clients that send no step still work
+  assert.ok((await call(host, 'host:next')).ok);
+  host.disconnect(); p.disconnect();
+});
